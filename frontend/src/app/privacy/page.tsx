@@ -104,8 +104,8 @@ export default function PrivacyPage() {
 
         <h2 className={h2}>If you email us</h2>
         <p className={p}>
-          Your email address and message are used only to reply, and deleted when
-          they&apos;re no longer needed.
+          Your email address and message are used only to reply to you, and
+          aren&apos;t shared beyond the email services listed above.
         </p>
 
         <h2 className={h2}>Children</h2>
