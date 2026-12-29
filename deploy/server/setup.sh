@@ -393,7 +393,7 @@ step_docker() {
         local want_ctd="# Written by deploy/server/setup.sh (E1): containerd's storage on the data volume.
 version = 2
 root = \"$CONTAINERD_ROOT\"
-disabled_plugins = [\"cri\"]"
+disabled_plugins = [\"io.containerd.grpc.v1.cri\"]"
         if [[ -f "$ctd" && "$(cat "$ctd")" != "$want_ctd" ]]; then
             die "$ctd exists with other settings: set root = \"$CONTAINERD_ROOT\" by hand"
         fi
@@ -421,7 +421,7 @@ disabled_plugins = [\"cri\"]"
     echo "Storage:"
     echo "  Docker data root (volumes, container state): $root"
     if [[ "$status" == *containerd.snapshotter* ]]; then
-        croot=$(containerd config dump 2>/dev/null | sed -n 's/^root = "\(.*\)"$/\1/p' | head -1)
+        croot=$(containerd config dump 2>/dev/null | sed -n "s/^root = [\"']\(.*\)[\"']\$/\1/p" | head -1)
         [[ "$croot" == "$CONTAINERD_ROOT" ]] \
             || die "images use the containerd store, whose root is '$croot', not $CONTAINERD_ROOT"
         echo "  Images and container snapshots: containerd image store under $croot"
