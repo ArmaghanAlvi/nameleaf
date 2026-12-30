@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from app.config import Settings
-from app.observability import init_sentry, scrub_event
+from app.observability import before_send, init_sentry, scrub_event
 
 
 def _cfg(**overrides) -> Settings:
@@ -51,6 +51,19 @@ def test_sentry_reports_leave_out_visitor_ip_addresses(monkeypatch):
     assert init_sentry(_cfg(sentry_dsn="https://key@example.invalid/1"))
     assert seen["send_default_pii"] is False
     assert seen["include_local_variables"] is False
+
+
+def test_sentry_skips_busy_replies_but_keeps_real_errors():
+    from app.search_admission import search_error
+
+    def send(error):
+        return before_send({"message": "x"}, {"exc_info": (type(error), error, None)})
+
+    assert send(search_error(503, "search_queue_full", "busy", 30)) is None
+    assert send(search_error(503, "search_queue_timeout", "busy", 30)) is None
+    assert send(search_error(504, "search_timeout", "too slow")) is not None
+    assert send(RuntimeError("database down")) is not None
+    assert before_send({"message": "x"}, {}) is not None
 
 
 def test_search_limits_and_admission_derive_from_app_env():

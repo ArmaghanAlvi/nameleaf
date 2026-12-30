@@ -21,6 +21,20 @@ def scrub_event(event: dict[str, Any], hint: dict[str, Any] | None = None) -> di
         return None  # drop the event rather than risk sending an unscrubbed one
 
 
+# Normal "the server is busy" replies (search_admission.py), not faults. One
+# burst of searches would send many and use up the free monthly allowance.
+# search_timeout is still reported: a search that hits it needs a look.
+_EXPECTED_CODES = {"search_queue_full", "search_queue_timeout"}
+
+
+def before_send(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any] | None:
+    error = (hint.get("exc_info") or (None, None, None))[1]
+    detail = getattr(error, "detail", None)
+    if isinstance(detail, dict) and detail.get("code") in _EXPECTED_CODES:
+        return None
+    return scrub_event(event, hint)
+
+
 def init_sentry(cfg: Settings) -> bool:
     if not cfg.sentry_dsn:
         return False
@@ -34,7 +48,7 @@ def init_sentry(cfg: Settings) -> bool:
         # address. The privacy page says reports don't contain it (E3).
         include_local_variables=False,
         traces_sample_rate=0.0,
-        before_send=scrub_event,
+        before_send=before_send,
         before_breadcrumb=scrub_event,
     )
     return True
