@@ -30,6 +30,9 @@ def init_sentry(cfg: Settings) -> bool:
         dsn=cfg.sentry_dsn,
         environment=cfg.app_env,
         send_default_pii=False,
+        # Local variables include the request, and with it the visitor's IP
+        # address. The privacy page says reports don't contain it (E3).
+        include_local_variables=False,
         traces_sample_rate=0.0,
         before_send=scrub_event,
         before_breadcrumb=scrub_event,

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from app.config import Settings
-from app.observability import scrub_event
+from app.observability import init_sentry, scrub_event
 
 
 def _cfg(**overrides) -> Settings:
@@ -40,6 +40,17 @@ def test_scrub_removes_gemini_key_from_any_field():
     text = str(scrubbed)
     assert "AIzaSECRET123" not in text
     assert "[scrubbed]" in text
+
+
+def test_sentry_reports_leave_out_visitor_ip_addresses(monkeypatch):
+    """The privacy page says so. Local variables would carry the request (E3)."""
+    import sentry_sdk
+
+    seen = {}
+    monkeypatch.setattr(sentry_sdk, "init", lambda **kwargs: seen.update(kwargs))
+    assert init_sentry(_cfg(sentry_dsn="https://key@example.invalid/1"))
+    assert seen["send_default_pii"] is False
+    assert seen["include_local_variables"] is False
 
 
 def test_search_limits_and_admission_derive_from_app_env():

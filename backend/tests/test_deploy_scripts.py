@@ -846,7 +846,7 @@ def test_restore_test_restores_live_only_and_prints_the_drop_for_the_user(h):
     dump = h.tmp / "d.dump"; dump.write_text("x")
     r = h.run(SERVER / "restore_live_test.sh", "--dump", str(dump), "--scratch-db", "restoretest_e3", extra_env=env)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert any("pg_restore -U pguser_secret_value -d restoretest_e3 -n live --exit-on-error" in c for c in h.calls())
+    assert any("pg_restore -U pguser_secret_value -d restoretest_e3 --exit-on-error" in c for c in h.calls())
     assert not any("DROP" in c for c in h.calls())
     assert "DROP DATABASE restoretest_e3" in r.stdout
 

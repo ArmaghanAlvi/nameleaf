@@ -60,7 +60,7 @@ note "creating scratch database $scratch"
 psql_in postgres "CREATE DATABASE $scratch"
 note "restoring schema live from ${dump##*/}"
 docker exec -i -e PGOPTIONS='-c lock_timeout=30s' "$cid" \
-    pg_restore -U "$user" -d "$scratch" -n live --exit-on-error < "$dump"
+    pg_restore -U "$user" -d "$scratch" --exit-on-error < "$dump"
 
 note "row counts in $scratch.live:"
 for table in $(psql_in "$scratch" "SELECT tablename FROM pg_tables WHERE schemaname = 'live' ORDER BY 1"); do
