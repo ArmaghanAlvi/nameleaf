@@ -542,6 +542,17 @@ def test_compose_wrapper_passes_both_files_and_env_files_from_the_release(h):
                     f"--env-file {h.srv}/env/.env.production --env-file {h.srv}/state/image.env ps -q db")
 
 
+def test_compose_wrapper_works_through_its_link(h):
+    """setup.sh links it into /usr/local/bin, away from lib.sh (E2)."""
+    with_release(h)
+    h.config["containers"] = {}
+    link = h.tmp / "nameleaf-compose"
+    link.symlink_to(h.srv / "repo" / "deploy" / "server" / "compose.sh")
+    r = h.run(link, "ps", "-q", "db")
+    assert r.returncode == 0, r.stderr
+    assert h.calls()[-1].endswith("ps -q db")
+
+
 def test_compose_wrapper_refuses_before_any_tag_exists(h):
     with_release(h)
     (h.srv / "state" / "image.env").unlink()
@@ -1039,6 +1050,9 @@ def test_setup_apply_end_to_end_in_order(h):
     assert oct((root / "srv/nameleaf/env").stat().st_mode & 0o777) == "0o700"
     cron = (root / "etc/cron.d/nameleaf-backup").read_text()
     assert "nameleaf /srv/nameleaf/repo/deploy/server/backup_live.sh --keep-local-days 7 --keep-remote-days 30" in cron
+    warm = (root / "etc/cron.d/nameleaf-warm-cache").read_text()
+    assert "*/10 * * * * nameleaf /srv/nameleaf/repo/deploy/server/warm_cache.sh >> " in warm
+    assert "@reboot nameleaf " in warm
     assert (root / "usr/local/bin/nameleaf-compose").is_symlink()
     assert not any("swap" in c and not c.startswith("swapon --show") for c in calls)
     assert "second terminal" in r.stdout.lower() or "SECOND terminal" in r.stdout
@@ -1103,3 +1117,33 @@ def test_setup_stops_if_docker_would_start_without_the_data_volume(h):
     r = run_setup(h, root, "apply", "--format-data-device", "/dev/oracleoci/oraclevdb")
     assert r.returncode == 2
     assert "docker.service does not require /mnt/data" in r.stdout  # apply tees stderr into its log
+
+
+
+
+# --- warm_cache.sh ---------------------------------------------------------------------------
+
+def test_warm_cache_skips_while_another_copy_runs(h):
+    with_release(h)
+    h.rule("flock", "-n 9", rc=1)
+    r = h.run(SERVER / "warm_cache.sh", "--verbose")
+    assert r.returncode == 0, r.stderr
+    assert "already running" in r.stdout
+    assert not any(c.startswith("docker") for c in h.calls())
+
+
+def test_warm_cache_skips_during_a_publish_or_backup(h):
+    with_release(h)
+    h.rule("flock", "-n 8", rc=1)
+    r = h.run(SERVER / "warm_cache.sh", "--verbose")
+    assert r.returncode == 0, r.stderr
+    assert "publish lock held" in r.stdout
+    assert not any(c.startswith("docker") for c in h.calls())
+
+
+@pytest.mark.parametrize("args", [["--max-mb", "0"], ["--max-mb", "x"], ["--max-mb"], ["--nope"]])
+def test_warm_cache_refuses_bad_arguments(h, args):
+    with_release(h)
+    r = h.run(SERVER / "warm_cache.sh", *args)
+    assert r.returncode == 2
+    assert not any(c.startswith("docker") for c in h.calls())

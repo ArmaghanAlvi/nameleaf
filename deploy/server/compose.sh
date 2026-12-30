@@ -20,7 +20,9 @@
 # Usage (on the server): nameleaf-compose ps | logs backend | up -d --no-deps backend
 set -Eeuo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# readlink: this runs through the /usr/local/bin/nameleaf-compose link, and
+# lib.sh sits next to the real file.
+SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 # shellcheck source=lib.sh
 source "$SCRIPT_DIR/lib.sh"
 

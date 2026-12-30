@@ -121,7 +121,11 @@ os_field() {  # KEY -> value from os-release
 }
 
 docker_chains_present() {
-    { iptables -S 2>/dev/null; iptables -t nat -S 2>/dev/null; } | grep -qE '^-N DOCKER'
+    # Not a pipe into grep -q: with pipefail, grep exiting early could make
+    # the second iptables fail and hide chains that exist (E2).
+    local rules
+    rules=$(iptables -S 2>/dev/null; iptables -t nat -S 2>/dev/null) || true
+    grep -qE '^-N DOCKER' <<< "$rules"
 }
 
 # Data-device facts, set by inspect_device.
@@ -517,6 +521,11 @@ SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 17 3 * * * $USER_NAME $SRV/repo/deploy/server/backup_live.sh --keep-local-days 7 --keep-remote-days 30 >> $BACKUP_DIR/backup.log 2>&1"
     fi
+    write_file "$(P /etc/cron.d/nameleaf-warm-cache)" 644 "# Keep the search index in memory (deploy/server/warm_cache.sh; written by setup.sh, E2).
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+@reboot $USER_NAME sleep 45; $SRV/repo/deploy/server/warm_cache.sh >> $SRV/state/warm_cache.log 2>&1
+*/10 * * * * $USER_NAME $SRV/repo/deploy/server/warm_cache.sh >> $SRV/state/warm_cache.log 2>&1"
 }
 
 step_print() {
