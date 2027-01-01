@@ -1,0 +1,11 @@
+# Settings for the Makefile's server targets. Copy to local.mk (gitignored)
+# in the repo root and fill in. Never commit the real values.
+
+# The site's public address: https, no path.
+SITE_URL = https://example.invalid
+
+# The deploy alias in ~/.ssh/config (user nameleaf, not the admin one).
+ALIAS = example-alias
+
+# The private key that alias uses. `make` loads it into ssh-agent when needed.
+SSH_KEY = ~/.ssh/example_ed25519

@@ -79,5 +79,8 @@ notes/
 # Claude Code personal overrides (project .claude/settings.json IS committed)
 .claude/settings.local.json
 
+# Makefile settings: real site address, SSH alias and key path
+/local.mk
+
 #Backup before pruning english database
 scripts/prune/backup/
