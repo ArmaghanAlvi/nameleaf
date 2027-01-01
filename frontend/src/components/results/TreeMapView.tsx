@@ -11,7 +11,7 @@ import { useTextMeasure } from "./tree/useTextMeasure";
 const SMALLEST = 1000 / 1200;
 
 /** Tree (Map): branches left and right of a trunk, one shelf per word. */
-export function TreeMapView({ model, showLanguageList }: ResultsViewProps) {
+export function TreeMapView({ model, arrivalNumber, showLanguageList }: ResultsViewProps) {
   const measure = useTextMeasure();
   const { trees, searchedWord } = model;
   const drawing = useMemo(
@@ -57,6 +57,7 @@ export function TreeMapView({ model, showLanguageList }: ResultsViewProps) {
       drawing={drawing}
       label={`A tree of ${trees.length} ${trees.length === 1 ? "language" : "languages"}. Words and names branch left and right from a trunk marked ${searchedWord}.`}
       size={{ width: "100%", minWidth: width * SMALLEST, maxWidth: width }}
+      arrivalNumber={arrivalNumber}
       behind={behind}
       front={front}
       showLanguageList={showLanguageList}

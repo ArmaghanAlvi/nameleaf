@@ -11,4 +11,4 @@ npm run build
 
 Searching needs the backend and its database running; without them the pages render but searches fail.
 
-Colours, light and dark, are tokens in `src/app/globals.css`; the fonts are in `src/lib/fonts.ts`. Brand name, tagline and the mark live in `src/lib/brand.ts`, with the colour of the icons and share image (pages use `--brand` instead).
+Colours, light and dark, are tokens in `src/app/globals.css`; the fonts are in `src/lib/fonts.ts`. Brand name, tagline, and the logo and icon shapes live in `src/lib/brand.ts`; the icons and share image are drawn from them.

@@ -16,6 +16,14 @@ import { ARRIVE, NEAR_PX, SLIDE } from "./timing";
 /** Words are placed by where they start, and are at most this long. */
 const TEXT_PX = 220;
 
+/**
+ * Wheel: with more words than this on the screen, all of it fades instead. A
+ * fitted wheel changes its scale with every filter, and then the browser lays
+ * out each word again in each frame: 20 to 30 ms for 300 of them, 45 to 90 for
+ * 950.
+ */
+const MOST_WORDS = 400;
+
 /** Where a drawing is in the window, and its scale. */
 interface Frame {
   drawing: TreeDrawing;
@@ -55,7 +63,8 @@ interface Was extends Drawn {
 interface Moving {
   spot?: (progress: number) => Spot;
   d?: (progress: number) => string;
-  arrives: boolean;
+  /** What fades in: the part itself, or the whole drawing. */
+  fader?: Element;
 }
 
 /** Parts that fade out together, in a drawing of their own. */
@@ -136,6 +145,14 @@ function isNear({ spot, d, isPivot }: Drawn, frame: Frame): boolean {
   );
 }
 
+/** More words to move, before or after, than a browser can in time. */
+function isCrowded(was: Iterable<Was>, parts: Drawn[], frame: Frame): boolean {
+  const isWord = ({ id }: Drawn) => id.startsWith("label ");
+  const before = [...was].filter((old) => isWord(old) && isNear(old, old.frame));
+  const after = parts.filter((part) => isWord(part) && isNear(part, frame));
+  return Math.max(before.length, after.length) > MOST_WORDS;
+}
+
 /** As a CSS transform. Parts at the pivot have their place in their shape. */
 const toCss = ({ x, y, turn, scale }: Spot, origin: Point | null) =>
   `translate(${x}px,${y}px) rotate(${turn}deg) scale(${scale})` +
@@ -187,7 +204,7 @@ export function createDrawingMover(
         ...drawn,
         spot: now?.spot?.(progress) ?? drawn.spot,
         d: now?.d?.(progress) ?? drawn.d,
-        opacity: now?.arrives ? Number(getComputedStyle(drawn.el).opacity) : 1,
+        opacity: now?.fader ? Number(getComputedStyle(now.fader).opacity) : 1,
         frame,
         copy: null,
       });
@@ -238,9 +255,6 @@ export function createDrawingMover(
       leave([...was.values()], empty, oldFrame, tools);
       return;
     }
-    // Or the browser gives each word a layer of its own, and with hundreds of
-    // them takes 50 ms per frame to sort them.
-    tools.style(svg, "will-change", "contents");
     // A bigger wheel's words start outside a smaller one's drawing.
     if (drawing.turns) tools.style(svg, "overflow", "visible");
 
@@ -254,6 +268,19 @@ export function createDrawingMover(
       };
     };
     const { pivot } = drawing;
+
+    if (drawing.turns && isCrowded(was.values(), parts, frame)) {
+      // All of it fades, as one picture.
+      leave([...was.values()], empty, oldFrame, tools);
+      tools.style(svg, "will-change", "opacity");
+      tools.run(svg, { opacity: [0, 1] }, ARRIVE);
+      for (const { id } of parts) moving.set(id, { fader: svg });
+      return;
+    }
+
+    // Or the browser gives each word a layer of its own, and with hundreds of
+    // them takes 50 ms per frame to sort them.
+    tools.style(svg, "will-change", "contents");
 
     /** How far a word turns, and whether that is too far to follow. */
     const trips = new Map<string, { turn: number; isFar: boolean }>();
@@ -348,11 +375,11 @@ export function createDrawingMover(
             { duration: ARRIVE.duration }
           );
         }
-        moving.set(id, { spot, d, arrives: isFaint });
+        moving.set(id, { spot, d, fader: isFaint ? el : undefined });
       } else {
         if (old) left.set(id, old);
         tools.run(el, { opacity: [0, 1] }, ARRIVE);
-        moving.set(id, { arrives: true });
+        moving.set(id, { fader: el });
       }
     }
     leave([...left.values()], empty, oldFrame, tools);

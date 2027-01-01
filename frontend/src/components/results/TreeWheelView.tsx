@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo } from "react";
-import type { LanguageTree } from "@/features/generator/result-model";
 import type { ResultsViewProps } from "@/features/generator/view-model";
 import { TreeStage } from "./tree/TreeStage";
 import { useTextMeasure } from "./tree/useTextMeasure";
@@ -10,18 +9,19 @@ import { layoutWheel, MOCK_WHEEL_SIZE } from "./tree/wheel-layout";
 /** Above this many words and names side by side, suggest another view. */
 const MANY_SLOTS = 240;
 
-/** The searched language's root word, else the first root, else the first name. */
-function startIdOf(trees: LanguageTree[]): string | undefined {
-  const roots = trees.flatMap((t) => (t.root ? [t.root.result] : []));
-  const start =
-    roots.find((r) => r.rootRung === "selected") ??
-    roots[0] ??
-    trees[0]?.names[0];
-  return start?.id;
-}
+/**
+ * The same scale as the mock's wheel in a box of this width, whatever the size
+ * of this one, so text is never smaller than the design.
+ */
+const readingScale = (boxWidth: number) =>
+  Math.max(980, Math.min(1200, boxWidth)) / MOCK_WHEEL_SIZE;
 
 /** Tree (Wheel): the tree from above, one ring per step from the meaning. */
-export function TreeWheelView({ model, showLanguageList }: ResultsViewProps) {
+export function TreeWheelView({
+  model,
+  arrivalNumber,
+  showLanguageList,
+}: ResultsViewProps) {
   const measure = useTextMeasure();
   const { trees, searchedWord } = model;
   const drawing = useMemo(
@@ -70,9 +70,6 @@ export function TreeWheelView({ model, showLanguageList }: ResultsViewProps) {
   }, [drawing]);
 
   if (trees.length === 0) return null;
-  // The same scale as the mock's wheel in a box of this width, whatever the
-  // size of this one, so text is never smaller than the design.
-  const scale = drawing.width / MOCK_WHEEL_SIZE;
   return (
     <TreeStage
       model={model}
@@ -84,11 +81,8 @@ export function TreeWheelView({ model, showLanguageList }: ResultsViewProps) {
           ? "This is a large search. Map or Collapsed may be easier to read."
           : undefined
       }
-      size={{
-        width: `clamp(${980 * scale}px, ${100 * scale}%, ${1200 * scale}px)`,
-      }}
-      boxed={scale > 1.001}
-      startId={startIdOf(trees)}
+      readingScale={readingScale}
+      arrivalNumber={arrivalNumber}
       behind={behind}
       front={front}
       showLanguageList={showLanguageList}

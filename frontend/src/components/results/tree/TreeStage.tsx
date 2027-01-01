@@ -2,10 +2,13 @@
 
 import {
   memo,
+  useCallback,
   useId,
   useLayoutEffect,
   useRef,
+  useState,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
@@ -24,6 +27,8 @@ import {
   type Label,
   type TreeDrawing,
 } from "./layout-shared";
+import { Zoom, type ZoomLimit } from "./zoom";
+import { ZoomButtons } from "./ZoomButtons";
 
 const TONES = { ink: "var(--ink)", name: "var(--name-ink)", mute: "var(--mute)" };
 
@@ -91,14 +96,12 @@ const Drawing = memo(function Drawing({
   drawing,
   label,
   cardId,
-  startId,
   behind,
   front,
 }: {
   drawing: TreeDrawing;
   label: string;
   cardId: string;
-  startId?: string;
   behind?: ReactNode;
   front?: ReactNode;
 }) {
@@ -144,7 +147,6 @@ const Drawing = memo(function Drawing({
           type="button"
           data-hit={index}
           data-move-focus={hit.key}
-          data-start={hit.key === startId ? "" : undefined}
           aria-label={hitLabel(hit)}
           aria-describedby={hit.target.kind === "result" ? cardId : undefined}
           className="absolute origin-[0_50%] cursor-pointer rounded-[4px] outline-offset-0 hover:outline-2 hover:outline-gold focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-gold"
@@ -163,40 +165,13 @@ const Drawing = memo(function Drawing({
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** With less than this of the box on screen, go by the whole box. */
-const LEAST_ON_SCREEN = 80;
-
-/**
- * Scrolls the box to its start word if no word or name is in view. On a big
- * wheel the middle is all branches. Only the part of the box inside the window
- * counts, because on a phone much of it starts below the screen.
- */
-function showStartWord(box: HTMLElement) {
-  const start = box.querySelector("[data-start]");
-  if (!start) return;
-  const edge = box.getBoundingClientRect();
-  let top = Math.max(edge.top, 0);
-  let bottom = Math.min(edge.bottom, window.innerHeight);
-  if (bottom - top < LEAST_ON_SCREEN) ({ top, bottom } = edge);
-  const middleOf = (el: Element) => {
-    const { left, right, top, bottom } = el.getBoundingClientRect();
-    return { x: (left + right) / 2, y: (top + bottom) / 2 };
-  };
-  // Only words and names have a card; "+N more" has none.
-  const inView = [...box.querySelectorAll("[data-hit][aria-describedby]")].some(
-    (el) => {
-      const { x, y } = middleOf(el);
-      return x >= edge.left && x <= edge.right && y >= top && y <= bottom;
-    }
-  );
-  if (inView) return;
-  const { x, y } = middleOf(start);
-  box.scrollLeft += x - (edge.left + edge.right) / 2;
-  box.scrollTop += y - (top + bottom) / 2;
-}
-
 /** How far the mouse moves before a press becomes a drag. */
 const DRAG_START = 4;
+
+// One finger belongs to the browser, for the page or the box; two are ours.
+// Fitted, there is nothing to scroll, so the page scrolls instead.
+const ZOOM_BOX =
+  "overflow-hidden [overflow-anchor:none] select-none [touch-action:pan-x_pan-y] data-zoomed:cursor-grab data-zoomed:overflow-auto data-zoomed:active:cursor-grabbing [&_[data-near]]:outline-2 [&_[data-near]]:outline-gold";
 
 export function TreeStage({
   model,
@@ -205,8 +180,8 @@ export function TreeStage({
   hint,
   note,
   size,
-  boxed = false,
-  startId,
+  readingScale,
+  arrivalNumber,
   behind,
   front,
   showLanguageList,
@@ -216,12 +191,14 @@ export function TreeStage({
   label: string;
   hint?: string;
   note?: string;
-  /** Width limits of the drawing inside its scroll box. */
-  size: CSSProperties;
-  /** A drawing too big for the page: scrolls both ways in a box of its own. */
-  boxed?: boolean;
-  /** Result to start at when a boxed drawing would open with no word in view. */
-  startId?: string;
+  /** Width limits of the drawing inside its scroll box. Not with zoom. */
+  size?: CSSProperties;
+  /**
+   * Turns zoom on, for a square drawing: it opens whole, in a box of its own.
+   * Px per drawing unit for comfortable reading in a box of a given width.
+   */
+  readingScale?(boxWidth: number): number;
+  arrivalNumber: number;
   behind?: ReactNode;
   front?: ReactNode;
   showLanguageList(languageKey: string): void;
@@ -229,6 +206,15 @@ export function TreeStage({
   const scrollRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HoverCardHandle>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const paperRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const buttonsRef = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef<Zoom | null>(null);
+  const [limit, setLimit] = useState<ZoomLimit>("fitted");
+  /** The word whose card shows although the pointer only came close to it. */
+  const nearRef = useRef<{ button: HTMLElement; index: number } | null>(null);
+  const pointerTypeRef = useRef("mouse");
   const dragRef = useRef<{
     x: number;
     y: number;
@@ -238,6 +224,13 @@ export function TreeStage({
   } | null>(null);
   const cardId = useId();
   const endId = useId();
+
+  /** At once: what it is about is about to move. */
+  const hideCard = useCallback(() => {
+    cardRef.current?.hide(true);
+    nearRef.current?.button.removeAttribute("data-near");
+    nearRef.current = null;
+  }, []);
 
   // For the movement between two drawings, which starts from the one on screen.
   const drawingRef = useRef(drawing);
@@ -250,22 +243,51 @@ export function TreeStage({
         createDrawingMover(
           scrollRef.current!,
           () => drawingRef.current,
-          () => cardRef.current?.hide(true)
+          hideCard
         )
       ),
-    []
+    [hideCard]
   );
 
-  // Start at the trunk or the centre, or at the start word. Again when the
-  // drawing changes size, but not when real text widths replace the estimates:
-  // those don't change it.
+  useLayoutEffect(() => {
+    if (!readingScale) return;
+    const zoom = new Zoom(
+      {
+        root: rootRef.current!,
+        box: scrollRef.current!,
+        paper: paperRef.current!,
+        sheet: sheetRef.current!,
+        buttons: buttonsRef.current!,
+      },
+      {
+        drawing: () => drawingRef.current,
+        readingScale,
+        onStart: hideCard,
+        onLimit: setLimit,
+      }
+    );
+    zoomRef.current = zoom;
+    return () => {
+      zoom.destroy();
+      zoomRef.current = null;
+    };
+  }, [readingScale, hideCard]);
+  const arrivalRef = useRef(arrivalNumber);
+  useLayoutEffect(() => {
+    // The progress panel above is gone with the arrival, so the box can take
+    // its height again. Not after a filter: the panel may be there.
+    zoomRef.current?.redraw(arrivalNumber !== arrivalRef.current);
+    arrivalRef.current = arrivalNumber;
+  }, [drawing, arrivalNumber]);
+
+  // Without zoom: start at the trunk. Again when the drawing changes size, but
+  // not when real text widths replace the estimates: those don't change it.
   useLayoutEffect(() => {
     const box = scrollRef.current;
-    if (!box) return;
+    if (!box || readingScale) return;
     box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2;
     box.scrollTop = (box.scrollHeight - box.clientHeight) / 2;
-    if (boxed) showStartWord(box);
-  }, [drawing.width, drawing.height, boxed]);
+  }, [drawing.width, drawing.height, readingScale]);
 
   // One set of handlers for up to a thousand buttons.
   const hitAt = (target: EventTarget) => {
@@ -274,10 +296,37 @@ export function TreeStage({
       ? { button, hit: drawing.hits[Number(button.dataset.hit)] }
       : null;
   };
+  /** Marks the word of a near miss, as the pointer is not over it. */
+  const setNear = (near: { button: HTMLElement; index: number } | null) => {
+    const old = nearRef.current;
+    if (old?.button === near?.button) return;
+    old?.button.removeAttribute("data-near");
+    near?.button.setAttribute("data-near", "");
+    nearRef.current = near;
+  };
+  /** The pointer hit no word: takes the nearest, where words are tiny. */
+  const showNearest = (x: number, y: number) => {
+    const zoom = zoomRef.current;
+    if (!zoom || isMoving() || zoom.isBusy || dragRef.current?.moved) return;
+    const old = nearRef.current;
+    const index = zoom.nearMiss(x, y, old?.index ?? null);
+    const hit = index === null ? undefined : drawing.hits[index];
+    const button =
+      index !== null &&
+      scrollRef.current?.querySelector<HTMLElement>(`[data-hit="${index}"]`);
+    if (!button || index === null || hit?.target.kind !== "result") {
+      if (old) cardRef.current?.leave(old.button);
+      setNear(null);
+      return;
+    }
+    setNear({ button, index });
+    cardRef.current?.show(button, hit.target.result);
+  };
   const show = (target: EventTarget) => {
     // Words on the move are not where their buttons are.
-    if (isMoving()) return;
+    if (isMoving() || zoomRef.current?.isBusy) return;
     const at = hitAt(target);
+    if (at) setNear(null);
     if (at?.hit?.target.kind === "result" && !dragRef.current?.moved) {
       cardRef.current?.show(at.button, at.hit.target.result);
     }
@@ -285,7 +334,9 @@ export function TreeStage({
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     dragRef.current = null;
-    if (!boxed || event.pointerType !== "mouse" || event.button !== 0) return;
+    pointerTypeRef.current = event.pointerType;
+    if (!zoomRef.current?.canDrag) return;
+    if (event.pointerType !== "mouse" || event.button !== 0) return;
     const box = event.currentTarget;
     // A press on the scroll bar is not a drag.
     const edge = box.getBoundingClientRect();
@@ -307,7 +358,11 @@ export function TreeStage({
     // Not onPointerOver: that also fires when the page scrolls under a mouse
     // that is at rest, as it does when Tab brings a word into view. The card
     // would then be about the word under the mouse, not the focused one.
-    if (event.pointerType === "mouse") show(event.target);
+    if (event.pointerType === "mouse") {
+      if (hitAt(event.target)) show(event.target);
+      // A press may become a drag.
+      else if (!event.buttons) showNearest(event.clientX, event.clientY);
+    }
     const drag = dragRef.current;
     if (!drag || !(event.buttons & 1)) return;
     const dx = event.clientX - drag.x;
@@ -317,12 +372,33 @@ export function TreeStage({
       drag.moved = true;
       // Keeps the drag going when the mouse leaves the box.
       event.currentTarget.setPointerCapture(event.pointerId);
-      cardRef.current?.hide(true);
+      hideCard();
     }
     event.currentTarget.scrollLeft = drag.left - dx;
     event.currentTarget.scrollTop = drag.top - dy;
   };
 
+  const onKeyDown = (event: ReactKeyboardEvent) => {
+    const zoom = zoomRef.current;
+    // With those keys it is the browser's own zoom.
+    if (!zoom || event.ctrlKey || event.metaKey || event.altKey) return;
+    const what = ({ "+": "in", "=": "in", "-": "out", "0": "whole" } as const)[
+      event.key
+    ];
+    if (!what) return;
+    event.preventDefault();
+    zoom.press(what);
+  };
+
+  const tree = (
+    <Drawing
+      drawing={drawing}
+      label={label}
+      cardId={cardId}
+      behind={behind}
+      front={front}
+    />
+  );
   return (
     <div className="-mt-2.5">
       <div
@@ -353,7 +429,7 @@ export function TreeStage({
         </p>
       )}
 
-      <div className="relative">
+      <div ref={rootRef} className="relative" onKeyDown={onKeyDown}>
         <a
           href={`#${endId}`}
           className="sr-only focus:not-sr-only focus:absolute focus:top-1 focus:left-0 focus:z-10 focus:flex focus:min-h-10 focus:items-center focus:rounded-md focus:bg-panel focus:px-4 focus:font-sans focus:text-base focus:underline"
@@ -365,15 +441,28 @@ export function TreeStage({
         >
           Skip the tree
         </a>
+        {readingScale && (
+          <ZoomButtons
+            ref={buttonsRef}
+            limit={limit}
+            onPress={(what) => zoomRef.current?.press(what)}
+          />
+        )}
         <div
           ref={scrollRef}
           data-move="tree"
           data-move-box=""
           data-move-clip=""
-          className={`mt-1 overflow-x-auto ${boxed ? "max-h-[85vh] cursor-grab overflow-y-auto select-none active:cursor-grabbing" : "overflow-y-hidden"}`}
+          className={`mt-1 ${readingScale ? ZOOM_BOX : "overflow-x-auto overflow-y-hidden"}`}
           onPointerOut={(event) => {
             const left = event.pointerType === "mouse" && hitAt(event.target);
             if (left) cardRef.current?.leave(left.button);
+            // Out of the box altogether.
+            const near = nearRef.current;
+            if (near && !event.currentTarget.contains(event.relatedTarget as Node)) {
+              cardRef.current?.leave(near.button);
+              setNear(null);
+            }
           }}
           onFocus={(event) => show(event.target)}
           onBlur={() => cardRef.current?.hide()}
@@ -383,22 +472,33 @@ export function TreeStage({
             const dragged = dragRef.current?.moved;
             dragRef.current = null;
             if (dragged) return;
+            const isTap = pointerTypeRef.current !== "mouse" && event.detail > 0;
+            if (isTap && zoomRef.current?.tap(event.clientX, event.clientY)) {
+              return;
+            }
             const at = hitAt(event.target);
             if (at?.hit?.target.kind === "more") {
               showLanguageList(at.hit.target.treeKey);
-            } else show(event.target);
+            } else if (at) show(event.target);
+            else showNearest(event.clientX, event.clientY);
+          }}
+          onDoubleClick={(event) => {
+            // Taps are counted above: not every browser sends this for them.
+            if (pointerTypeRef.current !== "mouse") return;
+            zoomRef.current?.toggle(event.clientX, event.clientY);
           }}
         >
-          <div className="relative mx-auto" style={size}>
-            <Drawing
-              drawing={drawing}
-              label={label}
-              cardId={cardId}
-              startId={startId}
-              behind={behind}
-              front={front}
-            />
-          </div>
+          {readingScale ? (
+            <div ref={paperRef} className="relative">
+              <div ref={sheetRef} className="absolute origin-top-left">
+                {tree}
+              </div>
+            </div>
+          ) : (
+            <div className="relative mx-auto" style={size}>
+              {tree}
+            </div>
+          )}
         </div>
         <div ref={endRef} id={endId} tabIndex={-1} className="outline-none" />
       </div>

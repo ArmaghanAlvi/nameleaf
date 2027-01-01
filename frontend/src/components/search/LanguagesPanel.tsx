@@ -61,11 +61,9 @@ export function LanguagesPanel({
 
   const all = languages.length === enabledCodes.length;
   const summary =
-    languages.length === 0
+    languages.length === 0 || all
       ? "All"
-      : all
-        ? `All ${languages.length}`
-        : `${enabledCodes.length} of ${languages.length}`;
+      : `${enabledCodes.length} of ${languages.length}`;
 
   function handleButtonClick() {
     if (!open && containerRef.current) {

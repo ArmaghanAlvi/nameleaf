@@ -56,6 +56,8 @@ export interface ResultsModel {
 
 export interface ResultsViewProps {
   model: ResultsModel;
+  /** Another number whenever a search has brought new results. */
+  arrivalNumber: number;
   /** Shared by Cards and Collapsed. */
   expandedIds: ReadonlySet<string>;
   toggleExpanded(id: string): void;

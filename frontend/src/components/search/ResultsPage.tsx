@@ -132,6 +132,8 @@ export function ResultsPage() {
   // Changes with the meaning only. The view keeps its open items and lists
   // when the same meaning is searched again.
   const [meaningNumber, setMeaningNumber] = useState(0);
+  // Changes when results arrive, and not when filters change what shows.
+  const [arrivalNumber, setArrivalNumber] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   // While results are loading, the old ones are about the same meaning: a new
   // meaning clears them at once.
@@ -345,6 +347,7 @@ export function ResultsPage() {
         // A newer search may have started while the old results faded.
         if (requestId !== requestIdRef.current) return;
         setResults(response.results);
+        setArrivalNumber((n) => n + 1);
         setIsLoading(false);
       };
       if (again) {
@@ -404,7 +407,12 @@ export function ResultsPage() {
     settingsChanged &&
       !nothingEnabled &&
       "Press Find names to apply your new settings.",
-    now.breadth * now.depth >= limits.largeThreshold && LARGE_SEARCH_NOTE,
+    // Only when such a search is still to come: once it runs, the progress
+    // panel says it. `sent`, as `last` is empty while a search waits.
+    now.breadth * now.depth >= limits.largeThreshold &&
+      !nothingEnabled &&
+      (!sent || settingsChanged) &&
+      LARGE_SEARCH_NOTE,
   ].filter((note) => note !== false);
 
   const toggleExpanded = useCallback((id: string) => {
@@ -559,6 +567,7 @@ export function ResultsPage() {
                 <View
                   key={meaningNumber}
                   model={model}
+                  arrivalNumber={arrivalNumber}
                   expandedIds={expandedIds}
                   toggleExpanded={toggleExpanded}
                   focusLanguage={shown.focusLanguage}
