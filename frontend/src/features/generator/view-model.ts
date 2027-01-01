@@ -34,6 +34,7 @@ export interface ResultSection {
 
 export interface ResultsModel {
   searchedWord: string;
+  sort: SortOption;
   /** After the Show and Languages filters. */
   results: NameResult[];
   /** Sorted; Cards and Collapsed render these in order. */
@@ -227,6 +228,7 @@ export function buildModel(input: ModelInput): ResultsModel {
   const nameCount = counted.filter(isName).length;
   return {
     searchedWord: input.searchedWord,
+    sort,
     results: shown,
     sections: sections.filter((s) => s.items.length > 0),
     trees,
