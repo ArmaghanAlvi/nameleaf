@@ -2,14 +2,14 @@ from __future__ import annotations
 
 import logging
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.generated_name import Language
-from app.models.semantic import Lexeme, Sense, SenseEmbedding
+from app.models.semantic import Lexeme, Sense, SenseEmbedding, SenseRelation
 from app.services.embedding_provider import DEFAULT_EMBEDDING_MODEL, embed_query
 from app.utils.text import normalize_text
 from app.services.sense_reranker import (
@@ -219,7 +219,89 @@ def collect_antonym_lemmas(selected_senses: list[Sense]) -> set[str]:
     return out
 
 
-def _best_duplicate(group: list[RerankCandidate]) -> RerankCandidate:
+@dataclass(frozen=True)
+class _CandidateRelation:
+    relation_type: str
+
+
+@dataclass(frozen=True)
+class _CandidateSense:
+    """The part of a Sense the reranker reads.
+
+    Stands in for the ORM row while a vector pool is scored, so hundreds of
+    losing candidates never load their full Sense and Lexeme rows (raw JSON
+    included) or trigger one lazy `relations` query each. `relations` holds
+    at most one synonym edge: no_synonym_penalty is the reranker's only
+    reader of it, and asks only whether one exists.
+    """
+
+    id: int
+    definition: str
+    relations: tuple[_CandidateRelation, ...]
+
+
+@dataclass(frozen=True)
+class _PoolRow:
+    """One fetched row that passed the filters, before its definition loads."""
+
+    sense_id: int
+    vector_score: float
+
+
+_SYNONYM_EDGE = (_CandidateRelation("synonym"),)
+
+
+def _load_rerank_candidates(
+    db: Session, pool: list[_PoolRow],
+) -> list[RerankCandidate]:
+    """Definition and "has a synonym edge" for the pool, in pool order.
+
+    Kept out of the vector query on purpose: selecting senses.definition
+    there would make every scanned row read the senses table, and would rule
+    out an index-only check of visibility.
+    """
+    if not pool:
+        return []
+
+    has_synonym = (
+        select(SenseRelation.id)
+        .where(
+            SenseRelation.from_sense_id == Sense.id,
+            SenseRelation.relation_type.in_(("synonym", "near_synonym")),
+        )
+        .exists()
+    )
+    by_id = {
+        sense_id: _CandidateSense(
+            sense_id, definition, _SYNONYM_EDGE if synonym else (),
+        )
+        for sense_id, definition, synonym in db.execute(
+            select(Sense.id, Sense.definition, has_synonym)
+            .where(Sense.id.in_([row.sense_id for row in pool]))
+        )
+    }
+
+    return [
+        RerankCandidate(sense=by_id[row.sense_id], vector_score=row.vector_score)
+        for row in pool
+    ]
+
+
+def _load_senses_by_id(db: Session, sense_ids: list[int]) -> dict[int, Sense]:
+    if not sense_ids:
+        return {}
+
+    return {
+        sense.id: sense
+        for sense in db.scalars(
+            select(Sense)
+            .options(selectinload(Sense.lexeme).selectinload(Lexeme.language))
+            .where(Sense.id.in_(sense_ids))
+        )
+    }
+
+
+def _best_duplicate(group: list[_PoolRow]) -> _PoolRow:
     """When several candidate senses share one displayed word, keep the
     strongest vector match. An exact score tie keeps the first in the group,
     i.e. the first fetched (the query orders by distance), because max()
@@ -340,15 +422,14 @@ def expand_from_selected_senses(
     )
 
     statement = (
-        select(SenseEmbedding, distance.label("distance"))
+        select(
+            SenseEmbedding.sense_id,
+            Lexeme.lemma,
+            distance.label("distance"),
+        )
         .join(Sense, Sense.id == SenseEmbedding.sense_id)
         .join(Lexeme, Lexeme.id == Sense.lexeme_id)
         .join(Language, Language.id == Lexeme.language_id)
-        .options(
-            selectinload(SenseEmbedding.sense)
-            .selectinload(Sense.lexeme)
-            .selectinload(Lexeme.language)
-        )
         .where(
             SenseEmbedding.embedding_model == DEFAULT_EMBEDDING_MODEL,
             Sense.visibility_status == "visible",
@@ -373,19 +454,15 @@ def expand_from_selected_senses(
 
     logger.debug("fetched %d candidate rows from pgvector", len(rows))
 
-    candidate_groups: dict[str, list[RerankCandidate]] = {}
+    candidate_groups: dict[str, list[_PoolRow]] = {}
 
-    for embedding, raw_distance in rows:
-        sense = embedding.sense
-
-        if not word_length_allowed(
-            sense,
-            min_length=min_length,
-            max_length=max_length,
-        ):
+    for sense_id, lemma, raw_distance in rows:
+        # Same rule as word_length_allowed(), on the bare lemma.
+        if not min_length <= len(lemma) <= max_length:
             continue
 
-        word_key = display_word_key_for_sense(sense)
+        # Same key as display_word_key_for_sense().
+        word_key = normalize_text(lemma)
 
         # The exact selected word is already shown as the 0th result.
         if word_key in displayed_word_keys:
@@ -393,52 +470,50 @@ def expand_from_selected_senses(
 
         # Drop morphological variants of the query (lighted/lighting/lights).
         if is_morphological_variant_of_query(
-            sense.lexeme.lemma,
+            lemma,
             selected_lemmas,
             selected_stems,
         ):
             continue
-        
+
         # Drop antonyms (dark/darkness for light) — they cluster by shared
         # context but are the opposite meaning.
-        if normalize_text(sense.lexeme.lemma) in antonym_lemmas:
+        if word_key in antonym_lemmas:
             continue
 
         distance_value = float(raw_distance)
         vector_score = max(0.0, 1.0 - distance_value)
 
         candidate_groups.setdefault(word_key, []).append(
-            RerankCandidate(
-                sense=sense,
-                vector_score=vector_score,
-            )
+            _PoolRow(sense_id=sense_id, vector_score=vector_score)
         )
 
-    rerank_candidates_input = [
-        _best_duplicate(group)
-        for group in candidate_groups.values()
-    ]
+    rerank_candidates_input = _load_rerank_candidates(
+        db, [_best_duplicate(group) for group in candidate_groups.values()],
+    )
 
     reranked = rerank_candidates(candidates=rerank_candidates_input)
-
-    expanded_added = 0
 
     logger.debug("%d reranked candidates", len(reranked))
     if logger.isEnabledFor(logging.DEBUG):
         for r in reranked[:15]:
-            logger.debug("  %-20s score=%.3f", r.sense.lexeme.lemma, r.final_score)
+            logger.debug("  sense %d score=%.3f", r.sense.id, r.final_score)
 
+    # reranked is sorted desc, so everything after the first one below the
+    # floor is weaker.
+    winners = []
     for result in reranked:
-        if expanded_added >= expansion_count:
+        if len(winners) >= expansion_count or result.final_score < tree_floor:
             break
+        winners.append(result)
 
-        if result.final_score < tree_floor:
-            # reranked is sorted desc, so everything after is weaker.
-            break
+    # Full rows only for the winners, put back in ranked order.
+    senses_by_id = _load_senses_by_id(db, [w.sense.id for w in winners])
 
+    for result in winners:
         hits.append(
             SenseSearchHit(
-                sense=result.sense,
+                sense=senses_by_id[result.sense.id],
                 match_type="expanded",
                 score=result.final_score,
                 reason=(
@@ -447,6 +522,5 @@ def expand_from_selected_senses(
                 ),
             )
         )
-        expanded_added += 1
 
     return hits
