@@ -4,7 +4,7 @@
 
 You type a meaning, such as *light*, *freedom* or *brave*, and pick the sense you mean (light meaning "a source of illumination," or light meaning "low in weight / not heavy," and so on). NameLeaf then walks a multilingual word graph to find words and attested names that carry that meaning in 21 languages, from Arabic and Latin to Japanese and Russian. Results are grouped by how far they are from the meaning you asked for. It is for anyone choosing a name with a meaning behind it: a baby, a story character, a game character.
 
-Launching soon at https://nameleaf.app
+Live at https://nameleaf.app since 2026-12-30.
 
 [![tests](https://github.com/ArmaghanAlvi/nameleaf/actions/workflows/test.yml/badge.svg)](https://github.com/ArmaghanAlvi/nameleaf/actions/workflows/test.yml)
 
@@ -13,7 +13,7 @@ Launching soon at https://nameleaf.app
 - **Search by meaning.** A word you type opens a list of its senses, so *light* (not heavy) and *light* (illumination) give different results.
 - **One result tree per language.** For each of the 21 languages, the backend finds the equivalent starting word, then expands from it up to 3 steps deep and 3 branches wide. Each starting word records which kind of evidence picked it.
 - **Real names alongside words.** 106,398 attested given names and surnames from the imported languages appear as name cards. Each card can show gender, a romanization, an origin, and a dropdown of variants and cognates.
-- **Latency.** Large searches show "Large searches can take a few minutes." If the server is busy, the API answers with a plain message and a retry time instead of hanging.
+- **Latency.** On the server, a new search at width 1, depth 1 takes about 20–35 s, and the largest (3×3) about 1.5–4 minutes. Large searches show "Large searches can take a few minutes." If the server is busy, the API answers with a plain message and a retry time instead of hanging.
 
 ## Example
 
@@ -80,19 +80,19 @@ flowchart TD
 *Constraint:* one maintainer, about 2.3 million senses, and no time to review rows by hand. *Choice:* every data change is a script run from the master database. Changes to the search engine are checked by capture scripts in [`backend/scripts/eval/`](backend/scripts/eval/) that must reproduce committed reference output byte for byte. A fixed invariant (106,398 established names) also has to hold. *Tradeoff:* a known data error waits for a scripted fix instead of a quick manual edit. *Evidence:* gate output on the Mac's CPU is byte-identical to its GPU (MPS) output. The production image on Linux arm64 is byte-identical to the Mac on the same data. The rehearsed restore passed `check_restore` (31 tables, 3 content digests).
 
 **2. One database for everything.**
-*Choice:* the sense graph, 1,549,089 embeddings with their HNSW index, and live usage data all live in one PostgreSQL instance with pgvector. Publishing, backups and least-privilege roles each have one system to cover. *Tradeoff:* memory. The ~6 GB HNSW index shares the planned 12 GB server with everything else, and it is why the database container's limit is 8 GB (index plus `shared_buffers` exceeded 6 GB). *Evidence:* measured peaks during the rehearsed restore and searches. The database peaked at 5.97 GiB during the index build (at its then 6 GiB limit) and 4.82 GiB during searches, and the backend at 0.91 GiB. Those peaks leave headroom on 12 GB, so half-precision vectors were skipped; a load test on the server will confirm it under real traffic.
+*Choice:* the sense graph, 1,549,089 embeddings with their HNSW index, and live usage data all live in one PostgreSQL instance with pgvector. Publishing, backups and least-privilege roles each have one system to cover. *Tradeoff:* memory. The ~6 GB HNSW index shares a 12 GB server with everything else, and it is why the database container's limit is 9 GB (index plus `shared_buffers` exceeded 6 GB). *Evidence:* measured peaks during the rehearsed restore and searches. The database peaked at 5.97 GiB during the index build (at its then 6 GiB limit) and 4.82 GiB during searches, and the backend at 0.91 GiB. Those peaks leave headroom on 12 GB, so half-precision vectors were skipped. A load test on the server on 2026-12-30 agreed: 10 searches at once caused no swapping.
 
 **3. CPU-only production, with limits chosen from a measured timing grid.**
-*Constraint:* the target host has 2 ARM cores and no GPU. *Choice:* measure first. A timing grid covered every width × depth cell from 0×0 to 3×3 for *brave*, *light* and *storm*, with all 21 languages, on the Mac's CPU at 2 torch threads, which is a lower bound for the server. In the cells whose WARM median exceeded 10 s, SQL was 61.5–82.1% of WARM wall time and embedding was 5.5–8.4% of COLD wall time. Earlier CPU measurements had shown the same pattern, which is why planned embedding batching was dropped before the grid (it was also not bit-exact). The 3×3 COLD medians were 51.8 s (*brave*), 76.4 s (*light*) and 69.4 s (*storm*). Production allows every search up to 3×3. Searches with width × depth ≥ 4 count as large, and only one runs at a time. Two searches run at once, normal ones queue 4 deep for up to 30 s, and every search has a 300 s timeout. *Tradeoff:* large searches are slow, and some users get a "busy" answer. *Evidence:* separately, one 3×3 *light* search through the full production stack on the Mac (browser → Caddy → backend) returned in 45.3 s. [`test_search_admission.py`](backend/tests/test_search_admission.py) covers the queue and the large-search lane.
+*Constraint:* the server has 2 ARM cores and no GPU. *Choice:* measure first. A timing grid covered every width × depth cell from 0×0 to 3×3 for *brave*, *light* and *storm*, with all 21 languages, on the Mac's CPU at 2 torch threads, which was a lower bound for the server. In the cells whose WARM median exceeded 10 s, SQL was 61.5–82.1% of WARM wall time and embedding was 5.5–8.4% of COLD wall time. Earlier CPU measurements had shown the same pattern, which is why planned embedding batching was dropped before the grid (it was also not bit-exact). The 3×3 COLD medians were 51.8 s (*brave*), 76.4 s (*light*) and 69.4 s (*storm*). Production allows every search up to 3×3. Searches with width × depth ≥ 4 count as large, and only one runs at a time. Two searches run at once, normal ones queue 4 deep for up to 30 s, and every search has a 300 s timeout. *Tradeoff:* large searches are slow, and some users get a "busy" answer. *Evidence:* separately, one 3×3 *light* search through the full production stack on the Mac (browser → Caddy → backend) returned in 45.3 s. On the server, 3×3 searches have taken from 97 to 222 s. In the load test of 10 searches at once, 2 returned results (about 31 s each) and 8 got a clean "busy" reply. [`test_search_admission.py`](backend/tests/test_search_admission.py) covers the queue and the large-search lane.
 
 **4. Search results never read usage statistics.**
-*Choice:* selection counts only order the sense dropdown. The results path does not read them, so the same request on the same data always gives the same answer. That keeps the gates meaningful and makes a result cache possible later. *Tradeoff:* popular meanings get no ranking boost in results. *Evidence:* [`backend/tests/test_results_never_read_statistics.py`](backend/tests/test_results_never_read_statistics.py) fails if a results module references the statistics tables. Production also writes no statistics at launch.
+*Choice:* selection counts only order the sense dropdown. The results path does not read them, so the same request on the same data always gives the same answer. That keeps the gates meaningful, and it is what makes the in-memory result cache safe ([`result_cache.py`](backend/app/result_cache.py), off by default). *Tradeoff:* popular meanings get no ranking boost in results. *Evidence:* [`backend/tests/test_results_never_read_statistics.py`](backend/tests/test_results_never_read_statistics.py) fails if a results module references the statistics tables. Production also writes no statistics.
 
 **5. Publish by restoring into a new database, gated on recall rather than identity.**
 *Choice:* each publish restores a slimmed dump into a new database while the old one keeps serving, then switches the backend and keeps the old database for one cycle as the rollback. The restore took about 70 minutes on the Mac, which is publish time, not downtime. *Tradeoff:* a restore rebuilds the HNSW graph, and approximate nearest-neighbour search with a language filter misses some true matches. The rebuilt index misses slightly different ones, so filtered results shift on every publish, and byte identity with master is impossible. *Evidence:* exact (index-off) results were identical on master and the restored copy, and repeating the measurement on one index changed nothing. The gate is therefore: `check_restore` passes, the starting words for the probe meanings are byte-identical to master's capture taken just before the build, and recall against exact search drops by at most 0.02 at top-15 and top-150, and at most 0.07 at top-1. The gate script is [`recall_check.sh`](backend/scripts/publish/recall_check.sh).
 
 **6. Data choices follow licenses.**
-*Choice:* a Chinese given-names dataset (GPL-3 + CC BY-NC-SA, non-commercial only) was declined permanently, so Chinese names come from Kaikki alone. RuWordNet is excluded; its manifest records the license as "non-commercial, email-gated". Every live source has, or will get, a manifest in [`backend/data/source_manifests/`](backend/data/source_manifests/), and the public attribution page will be generated from those manifests. *Tradeoff:* thinner coverage for Chinese names and Russian senses. *Evidence:* the manifests listed under Data sources.
+*Choice:* a Chinese given-names dataset (GPL-3 + CC BY-NC-SA, non-commercial only) was declined permanently, so Chinese names come from Kaikki alone. RuWordNet is excluded; its manifest records the license as "non-commercial, email-gated". Every live source has a manifest in [`backend/data/source_manifests/`](backend/data/source_manifests/), and the public [sources page](https://nameleaf.app/sources) is generated from those manifests. *Tradeoff:* thinner coverage for Chinese names and Russian senses. *Evidence:* the manifests listed under Data sources.
 
 ## Limitations
 
@@ -101,7 +101,7 @@ flowchart TD
 - **Origins are partial.** Name origins are resolved only for names labelled English. Origin labels for some names that are also ordinary words may be wrong; a fix is planned.
 - **Some names have no meaning yet.** Korean given names ship without recorded meanings, and cards say "Meaning not recorded" where that is the case.
 - **Weak starting words.** When no translation evidence exists, a language's starting word is picked by embedding similarity. These are the least reliable, and the API marks them.
-- **Large searches are slow.** The 2-core server is estimated at 2–3× the Mac's time, so a 3×3 search may take a few minutes, and only one runs at a time.
+- **Searches are slow.** On the 2-core server, a new 1×1 search takes about 20–35 s and a 3×3 search about 1.5–4 minutes. Only one large search runs at a time.
 - **Not built yet:** user accounts, and generated names (new names built from parts).
 
 ## Stack
@@ -181,7 +181,9 @@ npm run build
 ├── frontend/
 │   ├── src/             Next.js App Router pages, components, API client
 │   └── Dockerfile.prod
-├── deploy/Caddyfile     reverse proxy and TLS
+├── deploy/              server setup, image shipping, deploy and rollback, smoke test, Caddyfile
+├── scripts/             local development, snapshots, and the commands behind the Makefile
+├── Makefile             everyday commands (`make help`)
 ├── docker-compose.yml       local PostgreSQL + pgvector
 ├── docker-compose.prod.yml  production stack
 ├── .github/workflows/   CI
@@ -192,7 +194,7 @@ npm run build
 
 ## Data sources
 
-The 13 live sources. Names, attributions and licenses are copied from each source's manifest. A full attribution page comes with the launch.
+The 13 live sources. Names, attributions and licenses are copied from each source's manifest. The full attribution page is at https://nameleaf.app/sources.
 
 - **kaikki**: Kaikki.org (Wiktionary-derived, CC BY-SA 4.0 and GFDL)
 - [Open English Wordnet 2025](backend/data/source_manifests/oewn-2025/source_manifest.json) (English). Open English Wordnet Community. Derived from Princeton WordNet and released under Creative Commons Attribution 4.0. License: CC-BY 4.0.

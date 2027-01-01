@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Safety rules (read first — these override convenience)
 
 1. **Database changes need confirmation.** Never make irreversible changes to the database without first explaining the change and waiting for confirmation. This includes `DROP`, `TRUNCATE`, unscoped `DELETE`/`UPDATE`, `alembic downgrade`, destructive migrations, `pg_restore` into an existing database, `docker compose down -v`, and `docker volume rm`. Long-running maintenance (`VACUUM FULL`, `REINDEX`, large backfills) also needs confirmation. Prefix any potentially long `psql` statement with `SET lock_timeout = '30s';` so a blocked statement fails fast instead of hanging silently.
-2. **Production is unreachable from this machine, by design.** This machine only ever talks to the local Docker database. Never write a non-localhost database URL or production hostname into any file, script default, config, or command. Never ask for production credentials, SSH to a server, or run deploy/publish steps against a server. If a task appears to require production access, stop: that step belongs to the user.
+2. **Production is unreachable from this machine, by design.** This machine only ever talks to the local Docker database. Never write a non-localhost database URL or production hostname into any file, script default, config, or command. Never ask for production credentials, SSH to a server, or run deploy/publish steps against a server. If a task appears to require production access, stop: that step belongs to the user. **One exception:** when a ticket says so, Claude Code may run read-only HTTPS checks against the public site. SSH, deploys and every server change stay the user's, and the site's URL is never written into scripts or config.
 3. **Secrets stay unread.** Do not read `backend/.env` or `frontend/.env*.local`; use `backend/.env.example` for variable names. Never print, log, or commit secrets. Every new setting gets a placeholder line in `.env.example`.
 4. **Guardrails mean stop.** If a hook or permission rule blocks a command, do not look for an equivalent command that achieves the same effect. Stop, say what was blocked, and ask.
 5. **Git is the user's.** Never stage, commit, push, pull, merge, rebase, or otherwise write to git history (`git add`, `git commit`, `git rm`, `git mv`, `git push`, …), not even on a task branch, and never discard uncommitted work (`git restore`, `git checkout -- <path>`, `git clean`, `git reset --hard`). Make changes in the working tree only, and keep a running list of the files you changed so the user can commit them. Read-only git commands (`status`, `diff`, `log`, `ls-files`, `check-ignore`) are fine. The guard hook (`.claude/hooks/guard.py`) enforces this.
@@ -19,9 +19,16 @@ NameLeaf (nameleaf.app) is the public product name (Findings D-0.2). Code, confi
 - `backend/` — FastAPI + SQLAlchemy + Postgres/pgvector. The real engine: sense graph traversal, root selection, vector search, data import pipeline.
 - `frontend/` — Next.js 16 (App Router) + React 19 + Tailwind 4. Thin client over the backend API.
 
-The project is being prepared for public hosting — see "Publishing work" below.
+The site has been live at https://nameleaf.app since 2026-12-30. `notes/operations.md` (local only) is the guide to running it; see also "Publishing work" below.
 
 ## Commands
+
+### Make targets
+
+`make help` lists them. They are thin wrappers; the logic is in `scripts/` and `deploy/`.
+
+- **Claude Code may run:** `make help`, `dev`, `test`, `check` (tests, then frontend lint and build) and `snapshot [LABEL=name]`.
+- **The user's only:** `make deploy`, `status`, `logs SERVICE=`, `rollback`, `recreate SERVICE=caddy|backend|frontend` and `timing WORDS=a,b [WIDTH= DEPTH=]`. They reach the server or the live site through `scripts/server-ops.sh`, with `SITE_URL`, `ALIAS` and `SSH_KEY` from `local.mk` (repo root, gitignored; template: `local.mk.example`). Never read those values into another file.
 
 ### Backend
 
@@ -77,24 +84,31 @@ npm run lint
 
 `docker-compose.prod.yml` + `deploy/Caddyfile` + `.env.production` (template: `.env.production.example`). Always pass `-f docker-compose.prod.yml --env-file .env.production`: without `-f`, compose targets the dev stack, whose volume is the master database. Tear down rehearsal volumes by explicit name (`nameleaf_*`; the rehearsal copy is `nameleaf_pgdata` / `name_generator_20261018`), never with `down -v`. Running this stack and creating `.env.production` are the user's steps.
 
-The guard hook at `.claude/hooks/guard.py` enforces the destructive-command, secret-file, and git-write rules; its tests are `backend/tests/test_claude_guard.py`.
+The guard hook at `.claude/hooks/guard.py` enforces the destructive-command, secret-file, git-write and server-access rules; its tests are `backend/tests/test_claude_guard.py`. It is a backstop, not the defense:
+- `make` runs only with `help`, `dev`, `test`, `check` or `snapshot` (plus `LABEL=`, `-s`, `-n`). Every other target, `-f`, `-C` and other variables are blocked.
+- Reading or linting `deploy/deploy.sh` and `scripts/server-ops.sh` is allowed (`cat`, `grep`, `sed -n`, `shellcheck`, `bash -n`, read-only git). Running them is blocked, as are `deploy/images.sh ship` and `--alias` with `smoke.py`, `load_probe.py` or `vector_parity.sh`.
+- Git writes are blocked behind any global option (`git --no-pager commit`), as are `git filter-branch`, `git update-ref` and `git tag -d`.
+- A command it can't parse is blocked only if it calls `make` or one of those scripts.
 
-### Deploy tooling (`deploy/`, E1)
+### Deploy tooling (`deploy/`)
 
-Scripts for the server and deploys exist, and **the user runs them** (E2–E4); Claude Code never runs them against a server. `deploy/README.md` has the order of use and what remains unverified.
+**The user runs these scripts**, usually through `make`; Claude Code never runs them against a server. `notes/operations.md` covers everyday use; `deploy/README.md` has the script reference, new-server setup and what remains unverified.
 - `server/setup.sh`: hardening and setup, run on the server as root.
 - `images.sh`: build `linux/arm64` images tagged with the git short SHA, then ship them over SSH.
 - `deploy.sh`: bootstrap, deploy, rollback, status.
 - `smoke.py` and `load_probe.py`: 7a and 7b.
 - `vector_parity.sh`: embeds inside an image with `--network none`.
-- `server/backup_live.sh`: the nightly `live` dump.
+- `server/release.sh`: `deploy.sh`'s server half (activate, rollback, prune, status). It never recreates an existing `db` or `caddy`.
+- `server/backup_live.sh`: the nightly `live` dump (cron, 03:17 UTC; local and Backblaze B2).
+- `server/restore_live_test.sh`: restores a `live` dump into a scratch database. There is no procedure for restoring into the real one; it must be written and rehearsed before usage statistics are turned on.
+- `server/warm_cache.sh`: keeps the search index in memory (cron, after a reboot and every 10 minutes). Without it, a new search takes over a minute.
 
 Arguments:
 - Every remote-facing script takes an **SSH alias** as a required argument (`nameleaf-prod`, or `nameleaf-prod-admin` for setup) and refuses hostnames and IPs.
 - Smoke and load take a **base URL**.
-- No file holds a hostname, IP or production URL.
+- No committed script or config holds a server hostname, IP or the site's URL (`local.mk` does, and is gitignored).
 
-On the server, compose runs only through `nameleaf-compose` (`deploy/server/compose.sh`). It adds `deploy/compose.server.yml`, whose `build: !reset` means the server never builds, and the tooling's `IMAGE_TAG`. Tests: `backend/tests/test_deploy_scripts.py` and `test_deploy_smoke_load.py`, with every external binary faked; the guard blocks any command naming `deploy.sh`, so these tests are how it is exercised.
+On the server, compose runs only through `nameleaf-compose` (`deploy/server/compose.sh`). It adds `deploy/compose.server.yml`, whose `build: !reset` means the server never builds, and the tooling's `IMAGE_TAG`. Tests: `backend/tests/test_deploy_scripts.py` and `test_deploy_smoke_load.py`, plus `test_makefile.py`, with every external binary faked; the guard blocks running the server-facing scripts, so these tests are how they are exercised.
 
 ### Publish build (`backend/scripts/publish/`, C4; first run in C5)
 
@@ -124,7 +138,7 @@ The app is built by `create_app(settings)` in `app/main.py`; tests build product
 - Normal searches queue FIFO, up to `SEARCH_QUEUE_SIZE=4` waiting for up to `SEARCH_QUEUE_WAIT_SECONDS=30`. A second large search gets an immediate 503; there is no large-search queue.
 - `SEARCH_TIMEOUT_SECONDS=300` is measured from admission, so queue time counts.
 
-Order in `POST /explore-v2`: validate limits (422) → *result-cache seam (not built)* → admission (503) → record the sense selection (if `RANKING_STATS_WRITE`) → search → attach name cards → commit. Since C2 the search no longer reads statistics, so the record/search order no longer affects results; it is kept as is.
+Order in `POST /explore-v2`: validate limits (422) → result cache, if enabled → admission (503) → record the sense selection (if `RANKING_STATS_WRITE`) → search → attach name cards → commit. Since C2 the search no longer reads statistics, so the record/search order no longer affects results; it is kept as is.
 
 Keep-the-slot: the engine can't be cancelled, so a timed-out search returns 504 but keeps running. Its slot (and large permit) is released by the search thread when it finishes, never by the request. An admitted search runs in its own session, bound to the request session's engine (so test overrides apply), and an abandoned search rolls back instead of committing. That guarantee needs the query-time LLM fenced, as it is in production, because the trickle commits mid-search; `create_app` warns if admission is on while the trickle is live.
 
@@ -132,11 +146,20 @@ Error body for the 422 (limits), 503 (busy) and 504 (timeout) responses: `{"deta
 
 `GET /search-limits` returns `{maxWidth, maxDepth, largeThreshold, limitsEnforced, admissionEnforced}` (no database). It is the UI's single source for slider maxima and the large-search note.
 
+**Result cache (`app/result_cache.py`).** `RESULT_CACHE_ENABLED` is off by default everywhere, production included; off is exactly the uncached path.
+- When on, `POST /explore-v2` keeps finished response JSON (name cards included) compressed in memory, up to `RESULT_CACHE_MAX_MB=64`, least recently used out first. A backend restart clears it, and that is the only invalidation: every publish and every backend deploy restarts it.
+- Lookup sits after limit validation and before admission, so a hit takes no slot. Hits still count towards the rate limit.
+- Identical searches at once run once. The waiting ones (at most 16 in total; more get 503 `search_queue_full`) share the outcome, success or failure. Failures are never stored. A 504 doesn't end the search, so its result is still saved.
+- Responses carry `X-Result-Cache: hit|miss`; errors, and everything while the cache is off, carry no header.
+- Every new `ExploreV2Request` field must go in `KEY_FIELDS`, or in `NOT_IN_KEY` with a reason (`tests/test_result_cache.py` enforces it).
+- Direct calls to the route (the eval harnesses) bypass the cache. For load tests, leave it off or restart the backend first.
+- Never log words, sense ids or keys. If the query-time LLM is ever enabled in production, the cache needs an invalidation design first.
+
 Rate limiting (`app/middleware/rate_limit.py`) is in-process, assumes one worker, and is off locally so gate captures aren't throttled.
 
-Error reports go to Sentry only when `SENTRY_DSN` is set, and `app/observability.py` scrubs `key=` values, because `root_llm.py` sends the Gemini key in the URL.
+Error reports go to Sentry only when `SENTRY_DSN` is set. The normal "busy" 503s (`search_queue_full`, `search_queue_timeout`, `large_search_busy`) are not sent, local variables are never included (they hold visitors' IP addresses), and `app/observability.py` scrubs `key=` values, because `root_llm.py` sends the Gemini key in the URL.
 
-The browser always calls a relative `/api`: locally through Next's dev proxy to `127.0.0.1:8000`, in production through Caddy.
+The browser always calls a relative `/api`: locally through Next's dev proxy to `127.0.0.1:8000`, in production through Caddy. Caddy also redirects `WWW_ADDRESS` (default `www.localhost`) to `SITE_ADDRESS`; it must never be empty, or Caddy rejects the whole Caddyfile.
 
 ### Domain model (`backend/app/models/`)
 
@@ -237,7 +260,9 @@ The site is used mostly on phones (baby-name browsing), and searches can take se
 
 ## Publishing work
 
-The plan lives in `notes/PUBLISHING_ROADMAP.md` (Stages 0–7), sequenced into Manual and Claude Code sections in `notes/publishing_roadmap_breakdowns/PARTITION.md`. Tasks arrive as a handoff for one Claude Code section. Read that section and the roadmap Stage parts it names before planning, and do only that section.
+The site launched on 2026-12-30 and Stages 0–7 are done. Later work arrives as tickets; these rules still apply to it.
+
+The plan was `notes/PUBLISHING_ROADMAP.md` (Stages 0–7), sequenced into Manual and Claude Code sections in `notes/publishing_roadmap_breakdowns/PARTITION.md`. Tasks arrive as a handoff for one Claude Code section. Read that section and the roadmap Stage parts it names before planning, and do only that section.
 
 **Stage labels:**
 - **Claude Code:** implement it.
@@ -263,10 +288,11 @@ The plan lives in `notes/PUBLISHING_ROADMAP.md` (Stages 0–7), sequenced into M
 - `docker-compose.prod.yml`: Caddy reverse proxy (`/` → frontend, `/api/*` → backend, automatic HTTPS), a CPU-only backend image with the model baked in (`HF_HUB_OFFLINE=1`), and Postgres on the internal network only, with no published port.
 - Images are built for `linux/arm64` (the free-tier host). An amd64 build is added when moving to an x86 host (roadmap 6h; Findings E-0.7).
 - Images are built on the Mac with the server's `SITE_URL` and shipped over SSH (`docker save` / `docker load`); the server never builds images (Findings E-0.7).
+- The server is an Oracle A1: 2 CPUs, 12 GB memory, a 150 GB data volume, and `DB_MEMORY_LIMIT=9g`.
 - Postgres schema `public` holds reference data and is replaced wholesale on each publish. Schema `live` holds live-traffic data (and later accounts) and is never touched by publishing.
 - The app connects as a least-privilege role: read-only on `public`, writes only to `live`.
 - Production defaults: `ROOT_LLM_QUERY_TIME=0`, ranking-stats writes off, API docs off, `includeHidden` ignored, one uvicorn worker with an explicit thread count, rate limits on expensive endpoints.
-- Search behaviour (Findings B-4.1–B-4.4): every search from 0×0 to 3×3 is allowed; width × depth ≥ 4 is "large", at most one at a time. Target on the server: normal searches within 30 s COLD median, large ones within the 300 s timeout without blocking a normal one. Limits are `SEARCH_*` settings, so tightening them is a configuration change.
+- Search behaviour (Findings B-4.1–B-4.4): every search from 0×0 to 3×3 is allowed; width × depth ≥ 4 is "large", at most one at a time. Target on the server: normal searches within 30 s COLD median, large ones within the 300 s timeout without blocking a normal one. Measured there: a new 1×1 takes about 20–35 s, a 3×3 about 1.5–4 minutes (97–222 s). Limits are `SEARCH_*` settings, so tightening them is a configuration change.
 - No monetization at launch. Ads and user accounts may come later, so don't design anything that blocks them.
 
 **Publishing status** (the user updates this as stages merge):
@@ -278,12 +304,12 @@ The plan lives in `notes/PUBLISHING_ROADMAP.md` (Stages 0–7), sequenced into M
 | 2 Production data build | done (Breakdown C) |
 | 3 Configuration and hardening | done (Breakdown A) |
 | 4 Name, legal pages, UI | done (Breakdown D) |
-| 5 Findability | done (Breakdown D; 5d Search Console in E3) |
-| 6 Hosting and first publish | in progress (E1 tooling done; E2 next) |
-| 7 Launch verification | not started |
+| 5 Findability | done (Breakdown D, E3) |
+| 6 Hosting and first publish | done (Breakdown E) |
+| 7 Launch verification | done (launched 2026-12-30) |
 
 ## Notes directory
 
-`notes/*.md` are living design/decision documents, not historical archives — check them before making non-trivial changes to search ranking, root selection, multilingual traversal, or the search UI, since they record prior measurements and explicitly rejected approaches. `notes/CLEANUP_AND_TWEAKS_ROADMAP.MD` tracks cleanup phases (A–D) against `git log`; `notes/PUBLISHING_ROADMAP.md` is the current publishing plan.
+`notes/*.md` are living design/decision documents, not historical archives — check them before making non-trivial changes to search ranking, root selection, multilingual traversal, or the search UI, since they record prior measurements and explicitly rejected approaches. `notes/CLEANUP_AND_TWEAKS_ROADMAP.MD` tracks cleanup phases (A–D) against `git log`; `notes/PUBLISHING_ROADMAP.md` is the publishing record. Commit IDs from 2026-10-13 on changed on 2026-12-31, so older entries name IDs that `notes/commit_id_map.txt` maps to the current ones.
 
-`notes/` is gitignored: it exists only on this machine, so don't assume CI can see it. Runbooks the roadmap mentions (`notes/publish-runbook.md`, `notes/move-host-runbook.md`, `notes/operations.md`) belong there too.
+`notes/` is gitignored: it exists only on this machine, so don't assume CI can see it. The runbooks live there too: `notes/publish-runbook.md` (new reference data) and `notes/operations.md` (everything else, moving to another server included; there is no separate move-host runbook).

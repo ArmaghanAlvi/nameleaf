@@ -1,10 +1,15 @@
-# Server and deploy tooling (E1)
+# Server and deploy tooling
 
 Scripts that set up the Oracle server, build and ship images, deploy and
-roll back, back up schema `live`, and check a deployed site. Written and
-tested locally in E1 (Findings E-1.x in `notes/PUBLISHING_ROADMAP.md`).
-**The user runs all of them, in E2–E4.** Claude Code never runs anything
-here against a server (CLAUDE.md Safety rule 2).
+roll back, back up schema `live`, and check a deployed site. The site has run
+on them since 2026-12-30.
+**The user runs all of them.** Claude Code never runs anything here against a
+server (CLAUDE.md Safety rule 2).
+
+**Everyday use goes through `make`** (`make help`; settings in `local.mk`,
+from `local.mk.example`): `make deploy` runs `images.sh build`, `images.sh ship`
+and `deploy.sh deploy` with the checks around them. This file is the reference
+for the scripts, and for setting up a new server.
 
 - Every remote-facing script takes an **SSH alias** as a required argument.
   A plain alias is all it accepts: no hostname, IP or `user@`. Nothing in this
@@ -12,8 +17,9 @@ here against a server (CLAUDE.md Safety rule 2).
 - Smoke and load scripts take a **base URL** as a required argument and run
   from the Mac.
 - Every SSH call uses `BatchMode=yes`, so load the key first, once per
-  session: `ssh-add ~/.ssh/nameleaf_prod_ed25519` (its passphrase is in the
-  password manager, not the keychain; E-0.4).
+  session: `ssh-add --apple-use-keychain ~/.ssh/nameleaf_prod_ed25519`. That
+  also stores its passphrase in the macOS keychain. The make targets that use
+  SSH do this themselves.
 
 ## SSH aliases
 
@@ -38,7 +44,7 @@ Host nameleaf-prod
 | `nameleaf-prod-admin` | `ubuntu` (has sudo) | `server/setup.sh`, and anything else that needs sudo |
 | `nameleaf-prod` | `nameleaf` (docker group, no sudo) | `images.sh`, `deploy.sh`, `smoke.py`, `load_probe.py`, `vector_parity.sh`, and the server-side scripts deploy puts in `/srv/nameleaf/repo` |
 
-Order in E2:
+Order on a new server:
 1. Create `nameleaf-prod-admin` only.
 2. Run `setup.sh` through it (below).
 3. In a second terminal, log in as `nameleaf`:
@@ -49,7 +55,7 @@ Order in E2:
 
 | Script | Runs on | Purpose | Arguments |
 |---|---|---|---|
-| `server/setup.sh` | server, as root | Hardening and setup (6c): preflight against E-0.6, data volume, firewall, Docker, user, SSH, dirs, backup cron | `preflight` or `apply`; `[--data-device DEV] [--data-size-gb N]`; `apply --format-data-device DEV` to format the data volume |
+| `server/setup.sh` | server, as root | Hardening and setup (6c): preflight against E-0.6, data volume, firewall, Docker, user, SSH, dirs, backup and warm-cache cron | `preflight` or `apply`; `[--data-device DEV] [--data-size-gb N]`; `apply --format-data-device DEV` to format the data volume |
 | `images.sh` | Mac | Build `linux/arm64` images tagged with the git short SHA (12 chars), with the server's SITE_URL; ship over SSH (6a, 6d) | `build --site-url URL`; `ship --alias A [--tag T] [--replace-tag]` |
 | `deploy.sh` | Mac | Deploy HEAD, or roll back (6e) | `bootstrap A`; `deploy A --base-url URL [--site-url URL] [--insecure]`; `rollback A --base-url URL`; `status A` |
 | `smoke.py` | Mac | Smoke suite (7a); deploy.sh runs it after every deploy | `--base-url URL [--alias A] [--site-url URL] [--insecure]` |
@@ -58,7 +64,8 @@ Order in E2:
 | `server/release.sh` | server | deploy.sh's server half: preflight, bootstrap, activate, rollback, prune, status | called by deploy.sh |
 | `server/compose.sh` | server | `nameleaf-compose`: the only way to run compose on the server | compose arguments |
 | `server/backup_live.sh` | server, cron | Nightly `pg_dump -n live` + `rclone copy` (6f) | `--keep-local-days N --keep-remote-days N` |
-| `server/restore_live_test.sh` | server | Restore a live dump into a scratch database (E3) | `--dump F --scratch-db restoretest_<x>` |
+| `server/warm_cache.sh` | server, cron | Keep the search index in memory: 45 s after a reboot, then every 10 minutes. Read-only | `[--max-mb N] [--verbose]` |
+| `server/restore_live_test.sh` | server | Restore a live dump into a scratch database | `--dump F --scratch-db restoretest_<x>` |
 | `compose.server.yml` | server | Compose override that removes `build:` | used by `nameleaf-compose` |
 
 Each script's header has the details, refusals and exit codes.
@@ -67,14 +74,14 @@ Each script's header has the details, refusals and exit codes.
 
 | Path | What |
 |---|---|
-| `/mnt/data` | 120 GB data volume (ext4, fstab by UUID, `nofail`) |
+| `/mnt/data` | 150 GB data volume (ext4, fstab by UUID, `nofail`) |
 | `/mnt/data/docker` | Docker `data-root`: volumes (every published database), container state |
 | `/mnt/data/containerd` | containerd's root: images and container snapshots (Engine 29's default image store; Findings E-1) |
 | `/mnt/data/backups/live/` | nightly `live` dumps; `backup.log` beside it |
 | `/srv/nameleaf/releases/<sha12>` | one `git archive` per deployed commit |
 | `/srv/nameleaf/repo` | symlink to the current release (backend/scripts for the publish gate, C-6.7) |
 | `/srv/nameleaf/env/.env.production` | secrets, written by hand from `.env.production.example` (dir mode 700) |
-| `/srv/nameleaf/state/` | `image.env` (IMAGE_TAG), `deployed` (tag stack), `history.log`, `deploy.lock` |
+| `/srv/nameleaf/state/` | `image.env` (IMAGE_TAG), `deployed` (tag stack), `history.log`, `deploy.lock`, `warm_cache.log` |
 | `/srv/nameleaf/publish/<stamp>` | publish build files (runbook) |
 | `/srv/nameleaf/publish.lock` | flock shared by the backup and publish steps |
 | `/usr/local/bin/nameleaf-compose` | link to `/srv/nameleaf/repo/deploy/server/compose.sh` |
@@ -88,66 +95,85 @@ IMAGE_TAG is written only by `release.sh`; never edit it by hand.
 of dumping mid-restore: e.g.
 `flock /srv/nameleaf/publish.lock ./restore_reference.sh …` (runbook step 5).
 
-## Order of use
+## Setting up a new server
 
-**E2: server setup and first publish (bare IP)**
-1. Create the instance (E-0.5). Then E0 Step 5-S4's readout, and reconcile E-0.6.
-2. Run setup:
+Replace `<site>` with the site's domain and `<sha12>` with the image tag.
+
+1. Create the instance and attach a 150 GB data volume at
+   `/dev/oracleoci/oraclevdb`. Don't format it.
+2. Run setup. The script expects 120 GB unless told otherwise:
    ```bash
    scp deploy/server/setup.sh nameleaf-prod-admin:
-   ssh -t nameleaf-prod-admin sudo bash setup.sh preflight
-   ssh -t nameleaf-prod-admin sudo bash setup.sh apply --format-data-device /dev/oracleoci/oraclevdb
+   ssh -t nameleaf-prod-admin sudo bash setup.sh preflight --data-size-gb 150
+   ssh -t nameleaf-prod-admin sudo bash setup.sh apply --data-size-gb 150 --format-data-device /dev/oracleoci/oraclevdb
    ```
    Then work through the printed steps: the Oracle security list (TCP 80,
    TCP 443, UDP 443), confirming flow logs are off, the second-terminal login,
-   and the `nameleaf-prod` alias. Record the printed FORWARD chain and storage
-   locations. Keep the from-outside `curl`/`nmap` checks for after step 6.
-3. Write `/srv/nameleaf/env/.env.production` from `.env.production.example`,
-   with the server's SITE_URL (no Gemini key).
-4. On the Mac:
+   and the `nameleaf-prod` alias.
+3. Write `/srv/nameleaf/env/.env.production` from `.env.production.example`:
+   the real SITE_URL, `SITE_ADDRESS=localhost` for now, and no Gemini key.
+4. On the server, pull the two images we don't build. The scripts never pull,
+   so bootstrap fails without them. Take the Postgres digest from the current
+   server or the Mac, so pgvector stays at the tested version:
    ```bash
-   deploy/images.sh build --site-url <server SITE_URL>
+   docker pull pgvector/pgvector@sha256:<digest>
+   docker tag pgvector/pgvector@sha256:<digest> pgvector/pgvector:pg17
+   docker pull caddy:2.11.4
+   ```
+5. On the Mac, build and ship ours:
+   ```bash
+   deploy/images.sh build --site-url https://<site>
    deploy/images.sh ship --alias nameleaf-prod
    ```
-5. `deploy/deploy.sh bootstrap nameleaf-prod`: repo + tag, and the db
+6. `deploy/deploy.sh bootstrap nameleaf-prod`: repo + tag, and the db
    container only.
-6. Transfer, `roles.sql`, restore and the gate (runbook steps 4–6, from
+7. Transfer, `roles.sql`, restore and the gate (runbook steps 4–6, from
    `/srv/nameleaf/repo/backend/scripts/publish`, under the publish lock).
-7. `deploy/deploy.sh deploy nameleaf-prod --base-url https://<server-ip> --insecure`.
+8. Deploy through an SSH tunnel. Don't use the server's bare IP: Caddy has no
+   certificate for it, so HTTPS fails. In a second terminal on the Mac:
+   ```bash
+   ssh -N -L 127.0.0.1:8443:127.0.0.1:443 nameleaf-prod
+   ```
+   Then:
+   ```bash
+   deploy/deploy.sh deploy nameleaf-prod --base-url https://localhost:8443 --site-url https://<site> --insecure
+   ```
    This creates backend, frontend and caddy, waits for health, runs the
    smoke suite, and prunes.
-8. Vector parity:
+9. Vector parity (report only). The compare runs inside the local copy of the
+   image:
    ```bash
    deploy/vector_parity.sh encode --image nameleaf-backend:<sha12> --alias nameleaf-prod --out parity_server.json
    deploy/vector_parity.sh compare --image nameleaf-backend:<sha12> backend/scripts/eval/publishB_baseline/parity/vectors_mac_cpu.json parity_server.json
    ```
-   The compare runs inside the local copy of that image (step 4 built it).
-9. The from-outside checks setup printed (`curl`, `nmap`).
+10. The from-outside checks setup printed (`curl`, `nmap`).
+11. Point DNS at the server, DNS only (no proxy). Then set the real
+    `SITE_ADDRESS`, and `WWW_ADDRESS` once the www record points here too, and
+    run `make recreate SERVICE=caddy`. Never leave `WWW_ADDRESS` set but
+    pointing elsewhere: Caddy can't get its certificate.
+12. Backups: as `nameleaf`, configure the rclone remote `nameleaf-backup`
+    (`rclone config`), set `BACKUP_RCLONE_PATH` in the env file, and check the
+    retention numbers in `/etc/cron.d/nameleaf-backup`. Then test:
+    ```bash
+    /srv/nameleaf/repo/deploy/server/backup_live.sh --keep-local-days 7 --keep-remote-days 30
+    /srv/nameleaf/repo/deploy/server/restore_live_test.sh --dump <file> --scratch-db restoretest_<name>
+    ```
+    Drop the scratch database yourself (the script prints the command).
 
-**E3: DNS, TLS, backups**
-- SITE_URL changes to the real domain: rebuild the frontend
-  (`images.sh build --site-url https://<domain>`), then
-  `images.sh ship --alias nameleaf-prod --replace-tag` if the commit didn't
-  change. Then `deploy.sh deploy`.
-- Configure the rclone remote `nameleaf-backup` as `nameleaf`
-  (`rclone config`). Set `BACKUP_RCLONE_PATH` in the env file, and the
-  retention numbers in `/etc/cron.d/nameleaf-backup`.
-- Test the backup:
-  ```bash
-  /srv/nameleaf/repo/deploy/server/backup_live.sh --keep-local-days 7 --keep-remote-days 30
-  /srv/nameleaf/repo/deploy/server/restore_live_test.sh --dump <file> --scratch-db restoretest_e3
-  ```
-  Then drop the scratch database yourself (the script prints the command).
+## Checking a live site
 
-**E4: launch verification**
-- Smoke suite:
-  `python3 deploy/smoke.py --base-url https://<domain> --alias nameleaf-prod --site-url https://<domain>`.
+- Smoke suite (every deploy runs it):
+  `python3 deploy/smoke.py --base-url https://<site> --alias nameleaf-prod --site-url https://<site>`.
 - Load test:
-  `python3 deploy/load_probe.py --base-url https://<domain> --alias nameleaf-prod`.
-  It warns before rate-limiting your own IP.
-- Rollback drill:
-  `deploy/deploy.sh rollback nameleaf-prod --base-url https://<domain>`,
-  then `deploy.sh deploy` again.
+  `python3 deploy/load_probe.py --base-url https://<site> --alias nameleaf-prod`.
+  It warns before rate-limiting your own IP. With the result cache on, repeated
+  searches measure cache hits: restart the backend first, or turn the cache off.
+- Both need `export SSL_CERT_FILE=/etc/ssl/cert.pem` if Python reports
+  `CERTIFICATE_VERIFY_FAILED`.
+- If SITE_URL changes: update the server env file and `local.mk`, rebuild with
+  `images.sh build --site-url <new>`, then
+  `images.sh ship --alias nameleaf-prod --replace-tag` if the commit didn't
+  change, then deploy.
 
 ## Firewall and Docker
 
@@ -159,7 +185,7 @@ of dumping mid-restore: e.g.
   `FORWARD REJECT` sits below them.
 - The INPUT rules setup adds are belt and braces, and they cover any traffic
   that reaches the host itself.
-- E2 confirms the order with `iptables -L FORWARD -n --line-numbers` plus the
+- Check the order with `iptables -L FORWARD -n --line-numbers` plus the
   outside checks.
 - **Never run `netfilter-persistent save` (or `reload`) while Docker is
   running.** A save captures Docker's chains into `rules.v4`. A reload
@@ -167,28 +193,25 @@ of dumping mid-restore: e.g.
   restarted. setup.sh saves only before Docker exists, and refuses to edit
   the ruleset afterwards.
 
-## What remains unverified (E2 checks)
+## What remains unverified
 
-- Every E-0.6 prediction:
-  - aarch64 and Ubuntu 24.04;
-  - the data disk at `/dev/oracleoci/oraclevdb` and its attachment type;
-  - Oracle's iptables ruleset, no swap, no ufw.
-- Where Docker's FORWARD jumps land relative to Oracle's REJECT, and the
-  ports reachable from outside.
-- Whether containerd 2.x on the server accepts the `version = 2` config with
-  `root` on `/mnt/data` (setup.sh stops if images would land elsewhere).
-- `systemctl reload ssh` under Ubuntu 24.04's socket-activated sshd, and
-  fail2ban's sshd jail without an explicit backend (setup.sh verifies the
-  jail and stops if it isn't running).
-- Image comparison across the Mac's and the server's image stores (layer
-  diff IDs + runtime config), and that an unchanged service's rebuilt image
-  keeps its ID while the Mac's build cache holds it.
-- That compose honours `stop_grace_period: 330s` when recreating the backend
-  (a stop takes up to 330 s only with a search in flight), and the backend's
-  exit code after `init: true`. The Mac re-measurement comes first: exit 143
-  expected.
-- That Caddy keeps reaching `backend:8000` after the backend is recreated
-  alone.
-- That `docker inspect` records a bind mount's source as compose passes it.
-  The wrapper's `cd -P` makes that the release path, which is what prune
-  relies on.
+Settled by the launch, because setup, ship or deploy stops when they fail:
+the server facts setup's preflight checks, containerd's storage location, sshd
+and fail2ban, matching images across the two image stores, and the published
+ports being reachable.
+
+Not run on the server yet:
+- the www redirect (`WWW_ADDRESS`) and the result cache
+  (`RESULT_CACHE_ENABLED`);
+- `restore_reference.sh --live carry-from`, needed for the next publish.
+  Rehearse it on the Mac first;
+- restoring `live` into the real database. No procedure exists; one must be
+  written and rehearsed before usage statistics are turned on.
+
+No result recorded in this repo or its notes:
+- that an unchanged service's rebuilt image keeps its ID while the Mac's build
+  cache holds it;
+- on the server: that recreating the backend waits for a running search
+  (`stop_grace_period: 330s`), that Caddy still reaches `backend:8000` after the
+  backend is recreated alone, and that `docker inspect` shows caddy's
+  Caddyfile mounted from the release path, which prune relies on.
