@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { BRAND } from "@/lib/brand";
+import { fontVariables } from "@/lib/fonts";
 import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
@@ -22,14 +23,22 @@ export const metadata: Metadata = {
   },
 };
 
+// The browser's own bar takes the colour of the top bar (--panel).
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
+    { media: "(prefers-color-scheme: dark)", color: "#1D211E" },
+  ],
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className="flex min-h-screen flex-col bg-stone-50 text-slate-900 antialiased">
+    <html lang="en" className={fontVariables}>
+      <body className="flex min-h-screen flex-col bg-bg font-serif text-ink">
         <div className="flex-1">{children}</div>
         <SiteFooter />
       </body>

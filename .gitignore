@@ -84,3 +84,5 @@ notes/
 
 #Backup before pruning english database
 scripts/prune/backup/
+# Written by next dev
+frontend/AGENTS.md

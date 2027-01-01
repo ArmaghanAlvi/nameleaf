@@ -2,13 +2,14 @@
 // live here; the wordmark, the icon routes and the share image all read from
 // this module, so replacing the temporary mark means editing MARK below.
 //
-// BRAND.color must match `--brand` in src/app/globals.css. Page elements use
-// the CSS variable; the generated images (no CSS) use BRAND.color.
+// BRAND.color is for the generated images (icons, share image), which have no
+// CSS. Page elements use `--brand` in src/app/globals.css, which is a lighter
+// green with its own dark-mode value: the two are not meant to match.
 
 export const BRAND = {
   name: "NameLeaf",
   tagline: "Find names by meaning, across 21 languages.",
-  color: "#0f172a", // slate-900; keep in sync with --brand in globals.css
+  color: "#24533D", // generated images only; pages use --brand
 } as const;
 
 // A temporary single-leaf glyph on a 32-unit grid: an almond leaf on the

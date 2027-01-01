@@ -1,5 +1,6 @@
 /**
- * Language display config for the sidebar and the language sort.
+ * Language display config for the languages panel, the language tabs and trees,
+ * and the language sort.
  *
  * ⚠️ WHY THIS FILE EXISTS: the DB's `languages.native_name` is a verbatim copy
  * of `name` on all 21 rows -- not a failed backfill, but a property of the
@@ -14,8 +15,8 @@
  * zero-review constraint, which governs sense and relation data.
  *
  * TO RETIRE THIS FILE: give the importer an endonym source and re-import (or
- * backfill), then change languageLabel()'s first line to read
- * `lang.nativeName`. It is the only consumer -- nothing else imports ENDONYMS.
+ * backfill), then read `lang.nativeName` in the two places that
+ * use ENDONYMS: languageLabel() below and endonymOf() in view-model.ts.
  *
  * Native script, not romanized. Romanization quality is exactly what Phase D
  * is gated on measuring; a wrong transliteration here is worse than a correct
@@ -48,7 +49,7 @@ export const ENDONYMS: Record<string, string> = {
 };
 
 /**
- * Pinned to the top of the sidebar and of the language sort.
+ * Pinned to the top of the languages panel and of the language sort.
  *
  * NOT a new behavior: /languages already hoists English server-side
  * (app/api/routes/languages.py:50-51). This preserves that pin through the

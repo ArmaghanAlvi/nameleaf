@@ -179,7 +179,11 @@ npm run build
 │   ├── data/            source manifests, curated data
 │   └── Dockerfile.prod  CPU-only production image with the model baked in
 ├── frontend/
-│   ├── src/             Next.js App Router pages, components, API client
+│   ├── src/app/         Next.js App Router pages, global styles and colours
+│   ├── src/components/  landing/, search/ (search box, selectors, results page), results/ (the five views), site/, ui/
+│   ├── src/features/    what the views show: trees, sections, labels (no React)
+│   ├── src/data/        generated sources list, landing page examples
+│   ├── src/lib/         API client, fonts, brand, site settings
 │   └── Dockerfile.prod
 ├── deploy/              server setup, image shipping, deploy and rollback, smoke test, Caddyfile
 ├── scripts/             local development, snapshots, and the commands behind the Makefile

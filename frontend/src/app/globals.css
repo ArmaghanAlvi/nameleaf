@@ -1,111 +1,103 @@
 @import "tailwindcss";
 
+/* Site colours, light and dark. The page follows the browser's setting; there
+   is no switch. Green means name, gold means word. Use these through the
+   utilities below (bg-panel, text-mute, border-line, ...), never raw colours. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-  /* Brand colour (slate-900). Keep in sync with BRAND.color in
-     src/lib/brand.ts, which the generated icons and share image use. */
-  --brand: #0f172a;
+  color-scheme: light dark;
+  --bg: #FAFBF9;            /* page */
+  --panel: #FFFFFF;         /* top bar, inputs, cards on white */
+  --soft: #F0F3EE;          /* open row, quiet tabs */
+  --ink: #17211C;           /* text */
+  --mute: #54615A;          /* secondary text */
+  --line: #D8DED8;          /* hairlines */
+  --btn: #24533D;           /* selected view, solid green */
+  --btn-ink: #FFFFFF;       /* text on --btn */
+  --gold: #E0BC68;          /* Find names, outlines */
+  --gold-ink: #17211C;      /* text on --gold */
+  --limb: #3F7D5E;          /* branch */
+  --limb2: #24533D;         /* branch, strong; control borders */
+  --limb3: #7BA88F;         /* branch, light */
+  --name-leaf: #2E6E4E;     /* leaf marking a name */
+  --word-leaf: #C4962F;     /* leaf marking a word */
+  --name-ink: #1D5A3E;      /* name text */
+  --name-bg: #E3EFE6;       /* name card, tab with names */
+  --word-bg: #F8EDCF;       /* word card */
+  --ghost: #24533D;         /* background leaf */
+  --ghost-o: 0.035;         /* its opacity */
+  --eg: #747F78;            /* example word, select borders */
+  /* The mark's colour on the page: the name-leaf green of each mode. The icons
+     and share image have no CSS and use BRAND.color (src/lib/brand.ts), which
+     is a darker green on purpose: the two are not meant to match. */
+  --brand: #2E6E4E;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #151816;
+    --panel: #1D211E;
+    --soft: #222724;
+    --ink: #ECEFEA;
+    --mute: #B9C2BB;
+    --line: #353C37;
+    --btn: #2F6B4F;
+    --btn-ink: #FFFFFF;
+    --gold: #E0BC68;
+    --gold-ink: #17211C;
+    --limb: #6FA88A;
+    --limb2: #8FC3A6;
+    --limb3: #4C7B62;
+    --name-leaf: #7DBB98;
+    --word-leaf: #E0BC68;
+    --name-ink: #A4D5B9;
+    --name-bg: #24382D;
+    --word-bg: #54471F;
+    --ghost: #8FC3A6;
+    --ghost-o: 0.045;
+    --eg: #8C968F;
+    --brand: #7DBB98;
+  }
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-soft: var(--soft);
+  --color-ink: var(--ink);
+  --color-mute: var(--mute);
+  --color-line: var(--line);
+  --color-btn: var(--btn);
+  --color-btn-ink: var(--btn-ink);
+  --color-gold: var(--gold);
+  --color-gold-ink: var(--gold-ink);
+  --color-limb: var(--limb);
+  --color-limb2: var(--limb2);
+  --color-limb3: var(--limb3);
+  --color-name-leaf: var(--name-leaf);
+  --color-word-leaf: var(--word-leaf);
+  --color-name-ink: var(--name-ink);
+  --color-name-bg: var(--name-bg);
+  --color-word-bg: var(--word-bg);
+  --color-ghost: var(--ghost);
+  --color-eg: var(--eg);
   --color-brand: var(--brand);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+
+  --shadow-card: 0 14px 36px rgba(0, 0, 0, 0.22); /* the trees' hover card */
+
+  /* Loaded in src/lib/fonts.ts. The Noto fonts cover scripts Alegreya lacks;
+     Chinese, Japanese and Korean use the system's serif. */
+  --font-serif:
+    var(--font-alegreya), var(--font-noto-devanagari), var(--font-noto-arabic),
+    var(--font-noto-hebrew), "Hiragino Mincho ProN", "Noto Serif CJK JP",
+    Georgia, serif;
+  --font-sans:
+    var(--font-alegreya-sans), var(--font-noto-devanagari),
+    var(--font-noto-arabic), var(--font-noto-hebrew), "Hiragino Mincho ProN",
+    "Noto Serif CJK JP", Georgia, serif;
 }
 
-/* Light-only until a real dark theme is designed (D-3a.7). The block that
-   create-next-app put here switched the page to dark colours on dark-mode
-   phones, while the cards stayed white. This also keeps form controls and
-   scrollbars in their light style. */
-:root {
-  color-scheme: light;
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-}
-
-/* Four soft pastel blobs at each corner, blending into a cream center.
-   Colors match the landing-page card palette (green / blue / pink / yellow). */
-.landing-bg {
-  background-color: #fafaf8;
-  background-image:
-    /* cream-white center — keeps the hero text area clean */
-    radial-gradient(ellipse 55% 45% at 50% 38%,
-      rgba(255, 255, 252, 0.95) 0%,
-      rgba(255, 255, 252, 0)    70%),
-    /* green — top-left */
-    radial-gradient(ellipse 90% 60% at 4% 6%,
-      rgba(220, 252, 231, 0.6) 0%,
-      rgba(220, 252, 231, 0)   70%),
-    /* blue — top-right */
-    radial-gradient(ellipse 75% 65% at 95% 5%,
-      rgba(219, 234, 254, 0.6) 0%,
-      rgba(219, 234, 254, 0)   70%),
-    /* pink — bottom-right */
-    radial-gradient(ellipse 80% 60% at 93% 92%,
-      rgba(252, 231, 243, 0.6) 0%,
-      rgba(252, 231, 243, 0)   70%),
-    /* yellow — bottom-left */
-    radial-gradient(ellipse 75% 60% at 5% 94%,
-      rgba(254, 249, 195, 0.35) 0%,
-      rgba(254, 249, 195, 0)    70%);
-}
-
-@keyframes enter-from-above {
-  from { opacity: 0; transform: translateY(-0.55em); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes exit-to-below {
-  from { opacity: 1; transform: translateY(0); }
-  to   { opacity: 0; transform: translateY(0.55em); }
-}
-
-@keyframes enter-from-below {
-  from { opacity: 0; transform: translateY(0.55em); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes exit-to-above {
-  from { opacity: 1; transform: translateY(0); }
-  to   { opacity: 0; transform: translateY(-0.55em); }
-}
-
-.animate-enter-above {
-  animation-name: enter-from-above;
-  animation-timing-function: ease-out;
-  animation-fill-mode: forwards;
-}
-
-.animate-exit-below {
-  animation-name: exit-to-below;
-  animation-timing-function: ease-in;
-  animation-fill-mode: forwards;
-}
-
-.animate-enter-below {
-  animation-name: enter-from-below;
-  animation-timing-function: ease-out;
-  animation-fill-mode: forwards;
-}
-
-.animate-exit-above {
-  animation-name: exit-to-above;
-  animation-timing-function: ease-in;
-  animation-fill-mode: forwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .animate-enter-above,
-  .animate-exit-below,
-  .animate-enter-below,
-  .animate-exit-above {
-    animation: none;
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--gold);
+    outline-offset: 2px;
   }
 }

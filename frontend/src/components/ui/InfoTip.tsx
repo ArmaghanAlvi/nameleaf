@@ -10,10 +10,9 @@ import {
   type ReactNode,
 } from "react";
 
-// Must match the tooltip's rendered width below (w-60 = 15rem = 240px at the
-// default root font size). Used to clamp the portal's left offset before the
+// The tooltip's rendered width. Used to clamp the portal's left offset before the
 // element has painted, so there's no flash-then-jump on open.
-const TOOLTIP_WIDTH = 240;
+const TOOLTIP_WIDTH = 280;
 const VIEWPORT_MARGIN = 12;
 
 /**
@@ -30,12 +29,12 @@ const VIEWPORT_MARGIN = 12;
  *
  * Rendered via a portal into document.body, positioned with `fixed`
  * coordinates from the trigger's own bounding rect. This is deliberate: the
- * sidebar needs `overflow-y-auto` for its own scroll, and setting overflow-y
+ * languages panel needs `overflow-y-auto` for its own scroll, and setting overflow-y
  * to anything but `visible` forces overflow-x to `auto` on that same box (a
  * CSS rule, not a Tailwind quirk) -- so an absolutely-positioned tooltip
  * INSIDE that box gets clipped and forces horizontal scrolling to see it. A
  * portal escapes that ancestor entirely; viewport-relative positioning means
- * it can render outside the sidebar's bounds without being clipped by them.
+ * it can render outside the panel's bounds without being clipped by them.
  */
 export function InfoTip({
   label,
@@ -55,7 +54,7 @@ export function InfoTip({
 
   // Recomputed every time it opens, from the trigger's CURRENT position --
   // so opening it after scrolling still lands correctly. Clamped to the
-  // viewport so it can hang outside the sidebar's box freely, but never off
+  // viewport so it can hang outside the panel's box freely, but never off
   // the edge of the screen.
   useLayoutEffect(() => {
     if (!open || !buttonRef.current) {
@@ -71,10 +70,10 @@ export function InfoTip({
     setCoords({ top: rect.bottom + 6, left });
   }, [open]);
 
-  // A fixed-position tooltip does not move with the page or the sidebar's
+  // A fixed-position tooltip does not move with the page or the panel's
   // internal scroll -- it would go stale (detached from its trigger) if left
   // open through a scroll event. Closing on scroll is simpler and more
-  // robust than tracking every possible scrolling ancestor (the sidebar
+  // robust than tracking every possible scrolling ancestor (the panel
   // scrolls independently of the page); capture:true catches scroll events
   // from any nested scroll container, not just window-level scroll.
   useEffect(() => {
@@ -105,7 +104,7 @@ export function InfoTip({
           setHovered(false);
           setPinned(false);
         }}
-        className="relative ml-1.5 inline-flex h-4 w-4 items-center justify-center rounded-full border before:absolute before:-inset-[14px] before:content-[''] border-slate-300 text-[10px] font-bold leading-none text-slate-500 transition hover:border-slate-500 hover:text-slate-700"
+        className="relative ml-1.5 inline-flex h-4 w-4 items-center justify-center rounded-full border border-eg bg-panel font-sans text-[11px] leading-none font-bold text-mute before:absolute before:-inset-x-1.5 before:-inset-y-3 before:content-[''] hover:border-ink hover:text-ink"
       >
         i
       </button>
@@ -121,7 +120,7 @@ export function InfoTip({
               left: coords.left,
               width: TOOLTIP_WIDTH,
             }}
-            className="fixed z-50 rounded-xl border border-slate-200 bg-white p-3 text-xs font-normal leading-5 text-slate-600 shadow-xl"
+            className="fixed z-50 rounded-md border border-line bg-panel p-3 font-sans text-[15px] leading-normal font-normal text-ink shadow-lg"
           >
             {children}
           </span>,

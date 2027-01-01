@@ -5,8 +5,8 @@ export const alt = `${BRAND.name}: ${BRAND.tagline.charAt(0).toLowerCase()}${BRA
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-// Share image: the mark, the name and the tagline on the landing page's
-// cream background. Uses next/og's bundled default font; no fetches.
+// Share image: the mark, the name and the tagline on the site's
+// light background. Uses next/og's bundled default font; no fetches.
 export default function OpengraphImage() {
   return new ImageResponse(
     (
@@ -18,7 +18,7 @@ export default function OpengraphImage() {
           flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
-          background: "#fafaf8",
+          background: "#FAFBF9",
           color: BRAND.color,
         }}
       >
@@ -28,7 +28,7 @@ export default function OpengraphImage() {
             {BRAND.name}
           </div>
         </div>
-        <div style={{ marginTop: 40, fontSize: 44, color: "#475569" }}>
+        <div style={{ marginTop: 40, fontSize: 44, color: "#54615A" }}>
           {BRAND.tagline}
         </div>
       </div>

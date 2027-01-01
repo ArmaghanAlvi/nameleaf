@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Wordmark } from "@/components/brand/Wordmark";
+import { TopBar } from "@/components/site/TopBar";
 import { pageMetadata } from "@/lib/site";
 import { LEGAL_LAST_UPDATED } from "@/lib/legal";
 
@@ -13,11 +12,11 @@ export const metadata: Metadata = pageMetadata({
   path: "/privacy",
 });
 
-const h2 = "mt-10 text-xl font-bold tracking-tight";
-const p = "mt-3 leading-7 text-slate-700";
-const ul = "mt-3 list-disc space-y-2 pl-5 leading-7 text-slate-700";
+const h2 = "mt-10 text-2xl leading-tight font-bold";
+const p = "mt-3";
+const ul = "mt-3 list-disc space-y-2 pl-5";
 const mail =
-  "underline decoration-slate-300 underline-offset-2 hover:decoration-slate-600";
+  "underline underline-offset-2 hover:text-name-ink";
 
 function Contact() {
   return (
@@ -29,19 +28,13 @@ function Contact() {
 
 export default function PrivacyPage() {
   return (
-    <main className="min-h-screen bg-stone-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-5 sm:px-6">
-          <Link href="/" className="inline-flex min-h-11 items-center">
-            <Wordmark />
-          </Link>
-        </div>
-      </header>
+    <main>
+      <TopBar />
 
-      <article className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
-        <h1 className="text-3xl font-bold tracking-tight">Privacy</h1>
+      <article className="mx-auto box-content max-w-[520px] px-[clamp(20px,3vw,40px)] py-12 text-lg leading-[1.6]">
+        <h1 className="text-[40px] leading-tight font-bold tracking-[-0.012em]">Privacy</h1>
 
-        <p className="mt-3 text-sm text-slate-500">Last updated: {LEGAL_LAST_UPDATED}</p>
+        <p className="mt-3 text-base text-mute">Last updated: {LEGAL_LAST_UPDATED}</p>
 
         <p className={p}>
           NameLeaf is a free website for finding names by meaning, run by Armaghan

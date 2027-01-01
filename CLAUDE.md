@@ -255,9 +255,15 @@ If you're asked to change ranking/traversal/root-selection behavior, check `note
 
 ## Frontend structure
 
-- `src/app/generate/page.tsx` — main search page.
-- `src/components/generator/GeneratorPrototype.tsx` — primary search/results UI (a client component).
-- `src/lib/api/{generate,explore}.ts` — typed fetch wrappers for the backend endpoints, built on `src/lib/api/base.ts` (`apiUrl()`: a relative `/api` by default; `NEXT_PUBLIC_API_BASE_URL` overrides it at build time).
+- `src/app/page.tsx` — landing page; `src/components/landing/` draws and animates its example tree from `src/data/landing-*.json`. A meaning picked there goes to `/generate` through `features/generator/pending-search.ts`, in memory only.
+- `src/app/generate/page.tsx` — main search page. It renders `src/components/search/ResultsPage.tsx` (a client component), which owns the search, its states and the selectors.
+- `src/components/search/SearchBox.tsx` — the one search box (landing page and top bar), with the meaning list.
+- `src/components/results/` — the five views: `CardsView`, `CollapsedView`, `TreeCompactView`, `TreeMapView`, `TreeWheelView`. All take `ResultsViewProps`. `tree/` holds the Map and Wheel layouts (pure functions), their shared stage and hover card.
+- `src/features/generator/` — pure logic, no React. `view-model.ts`: `buildModel()` turns API results plus the selectors into sections and trees, and `factsFor()` is the one source for every detail panel and hover card. `result-model.ts`: names, labels, trees. `result-rules.ts`: filters, sorting, language groups.
+- `factsFor()` holds the "Matched by AI…" sentence, a licensing requirement: every view with details must keep showing `matchNote`. Its `ROOT_RUNG_NOTES` mirrors the backend's rungs by hand.
+- `src/app/globals.css` — colour tokens for light and dark (the browser decides; no switch). Use them through Tailwind (`bg-panel`, `text-mute`), never raw colours. Green means name, gold means word. Fonts are in `src/lib/fonts.ts`, served from our own site.
+- Never store anything in the browser, and never put the typed word in a page's address (the privacy page promises the first).
+- `src/lib/api/explore.ts` — typed fetch wrappers for the backend endpoints, built on `src/lib/api/base.ts` (`apiUrl()`: a relative `/api` by default; `NEXT_PUBLIC_API_BASE_URL` overrides it at build time).
 - `src/features/generator/types.ts` — shared result/request types mirroring the backend Pydantic schemas (`app/schemas/generate.py`, `app/schemas/explore_v2.py`) — keep them in sync manually, there's no codegen.
 
 **Next.js 16 has breaking changes** — APIs, conventions, and file structure may differ from your training data. Read the relevant guide in `frontend/node_modules/next/dist/docs/` before writing Next.js code (metadata, sitemap, robots, routing), and heed deprecation notices.

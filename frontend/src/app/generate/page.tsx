@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { GeneratorPrototype } from "@/components/generator/GeneratorPrototype";
+import { ResultsPage } from "@/components/search/ResultsPage";
 import { pageMetadata } from "@/lib/site";
 
 export const metadata: Metadata = pageMetadata({
@@ -10,5 +10,5 @@ export const metadata: Metadata = pageMetadata({
 });
 
 export default function GeneratePage() {
-  return <GeneratorPrototype />;
+  return <ResultsPage />;
 }

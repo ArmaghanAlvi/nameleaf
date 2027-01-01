@@ -1,0 +1,1779 @@
+[
+ {
+  "word": "light",
+  "labels": {
+   "en": {
+    "text": "Jair",
+    "sub": "English",
+    "isName": true
+   },
+   "ar": {
+    "text": "نور",
+    "sub": "nūr, Arabic",
+    "isName": true
+   },
+   "ja": {
+    "text": "光",
+    "sub": "hikari, Japanese",
+    "isName": true
+   },
+   "ru": {
+    "text": "свет",
+    "sub": "svet, Russian",
+    "isName": false
+   },
+   "la": {
+    "text": "lumen",
+    "sub": "Latin",
+    "isName": false
+   },
+   "ga": {
+    "text": "Niamh",
+    "sub": "Irish",
+    "isName": true
+   },
+   "hi": {
+    "text": "ज्योति",
+    "sub": "jyoti, Hindi",
+    "isName": true
+   },
+   "sa": {
+    "text": "प्रभा",
+    "sub": "prabhā́, Sanskrit",
+    "isName": false
+   },
+   "he": {
+    "text": "Abner",
+    "sub": "Hebrew",
+    "isName": true
+   },
+   "fa": {
+    "text": "چراغ",
+    "sub": "čirāġ, Persian",
+    "isName": false
+   },
+   "de": {
+    "text": "Licht",
+    "sub": "German",
+    "isName": false
+   },
+   "pl": {
+    "text": "światło",
+    "sub": "Polish",
+    "isName": false
+   },
+   "es": {
+    "text": "Luz",
+    "sub": "Spanish",
+    "isName": true
+   },
+   "zh": {
+    "text": "光源",
+    "sub": "guāngyuán, Chinese",
+    "isName": false
+   },
+   "ko": {
+    "text": "불",
+    "sub": "bul, Korean",
+    "isName": false
+   },
+   "ang": {
+    "text": "leoht",
+    "sub": "Old English",
+    "isName": false
+   },
+   "el": {
+    "text": "φως",
+    "sub": "fos, Greek",
+    "isName": false
+   },
+   "cy": {
+    "text": "lleu",
+    "sub": "Welsh",
+    "isName": false
+   },
+   "sw": {
+    "text": "mwanga",
+    "sub": "Swahili",
+    "isName": false
+   },
+   "non": {
+    "text": "ljós",
+    "sub": "Old Norse",
+    "isName": false
+   },
+   "is": {
+    "text": "ljós",
+    "sub": "Icelandic",
+    "isName": false
+   }
+  },
+  "chain": [
+   {
+    "text": "light",
+    "romanization": null,
+    "isName": false,
+    "caption": "Your meaning",
+    "sub": "a source of illumination"
+   },
+   {
+    "text": "उजाला",
+    "romanization": "ujālā",
+    "isName": false,
+    "caption": "The Hindi word",
+    "sub": "light"
+   },
+   {
+    "text": "प्रकाश",
+    "romanization": "prakāś",
+    "isName": false,
+    "caption": "A related word",
+    "sub": "light"
+   },
+   {
+    "text": "Prakash",
+    "romanization": null,
+    "isName": true,
+    "caption": "A given name",
+    "sub": "Masculine, from the same word"
+   }
+  ]
+ },
+ {
+  "word": "storm",
+  "labels": {
+   "en": {
+    "text": "Tempest",
+    "sub": "English",
+    "isName": true
+   },
+   "ar": {
+    "text": "عاصفة",
+    "sub": "ʕāṣifa, Arabic",
+    "isName": false
+   },
+   "ja": {
+    "text": "嵐",
+    "sub": "arashi, Japanese",
+    "isName": true
+   },
+   "ru": {
+    "text": "буря",
+    "sub": "búrja, Russian",
+    "isName": false
+   },
+   "la": {
+    "text": "tempestas",
+    "sub": "Latin",
+    "isName": false
+   },
+   "ga": {
+    "text": "stoirm",
+    "sub": "Irish",
+    "isName": false
+   },
+   "hi": {
+    "text": "तूफ़ान",
+    "sub": "tūfān, Hindi",
+    "isName": false
+   },
+   "sa": {
+    "text": "चक्रवात",
+    "sub": "cakravāta, Sanskrit",
+    "isName": false
+   },
+   "he": {
+    "text": "סערה",
+    "sub": "se’ará, Hebrew",
+    "isName": false
+   },
+   "fa": {
+    "text": "طوفان",
+    "sub": "tūfān, Persian",
+    "isName": true
+   },
+   "de": {
+    "text": "Sturm",
+    "sub": "German",
+    "isName": false
+   },
+   "pl": {
+    "text": "Burza",
+    "sub": "Polish",
+    "isName": true
+   },
+   "es": {
+    "text": "tormenta",
+    "sub": "Spanish",
+    "isName": false
+   },
+   "zh": {
+    "text": "暴雨",
+    "sub": "bàoyǔ, Chinese",
+    "isName": false
+   },
+   "ko": {
+    "text": "폭풍",
+    "sub": "pokpung, Korean",
+    "isName": false
+   },
+   "ang": {
+    "text": "storm",
+    "sub": "Old English",
+    "isName": false
+   },
+   "el": {
+    "text": "θύελλα",
+    "sub": "thýella, Greek",
+    "isName": false
+   },
+   "cy": {
+    "text": "tymestl",
+    "sub": "Welsh",
+    "isName": false
+   },
+   "sw": {
+    "text": "dhoruba",
+    "sub": "Swahili",
+    "isName": false
+   },
+   "non": {
+    "text": "veðr",
+    "sub": "Old Norse",
+    "isName": false
+   },
+   "is": {
+    "text": "óveður",
+    "sub": "Icelandic",
+    "isName": false
+   }
+  },
+  "chain": [
+   {
+    "text": "storm",
+    "romanization": null,
+    "isName": false,
+    "caption": "Your meaning",
+    "sub": "violent weather, with strong wind"
+   },
+   {
+    "text": "嵐",
+    "romanization": "arashi",
+    "isName": false,
+    "caption": "The Japanese word",
+    "sub": "a storm, tempest"
+   },
+   {
+    "text": "Arashi",
+    "romanization": null,
+    "isName": true,
+    "caption": "A given name",
+    "sub": "Feminine, from the same word"
+   }
+  ]
+ },
+ {
+  "word": "brave",
+  "labels": {
+   "en": {
+    "text": "Conrad",
+    "sub": "English",
+    "isName": true
+   },
+   "ar": {
+    "text": "باسل",
+    "sub": "bāsil, Arabic",
+    "isName": true
+   },
+   "ja": {
+    "text": "勇敢",
+    "sub": "yūkan, Japanese",
+    "isName": false
+   },
+   "ru": {
+    "text": "смелый",
+    "sub": "smélyj, Russian",
+    "isName": false
+   },
+   "la": {
+    "text": "Balduinus",
+    "sub": "Latin",
+    "isName": true
+   },
+   "ga": {
+    "text": "Conghalach",
+    "sub": "Irish",
+    "isName": true
+   },
+   "hi": {
+    "text": "धीरज",
+    "sub": "dhīraj, Hindi",
+    "isName": true
+   },
+   "sa": {
+    "text": "वीर",
+    "sub": "vīrá, Sanskrit",
+    "isName": false
+   },
+   "he": {
+    "text": "אמיץ",
+    "sub": "amítz, Hebrew",
+    "isName": false
+   },
+   "fa": {
+    "text": "بهادر",
+    "sub": "bahādur, Persian",
+    "isName": true
+   },
+   "de": {
+    "text": "Ansbald",
+    "sub": "German",
+    "isName": true
+   },
+   "pl": {
+    "text": "odważny",
+    "sub": "Polish",
+    "isName": false
+   },
+   "es": {
+    "text": "Conrado",
+    "sub": "Spanish",
+    "isName": true
+   },
+   "zh": {
+    "text": "勇敢",
+    "sub": "yǒnggǎn, Chinese",
+    "isName": false
+   },
+   "ko": {
+    "text": "용맹",
+    "sub": "yongmaeng, Korean",
+    "isName": false
+   },
+   "ang": {
+    "text": "Baldhelm",
+    "sub": "Old English",
+    "isName": true
+   },
+   "el": {
+    "text": "γενναίος",
+    "sub": "gennaíos, Greek",
+    "isName": false
+   },
+   "cy": {
+    "text": "dewr",
+    "sub": "Welsh",
+    "isName": false
+   },
+   "sw": {
+    "text": "shujaa",
+    "sub": "Swahili",
+    "isName": false
+   },
+   "non": {
+    "text": "djarfr",
+    "sub": "Old Norse",
+    "isName": false
+   },
+   "is": {
+    "text": "Baldur",
+    "sub": "Icelandic",
+    "isName": true
+   }
+  },
+  "chain": [
+   {
+    "text": "brave",
+    "romanization": null,
+    "isName": false,
+    "caption": "Your meaning",
+    "sub": "strong in the face of fear"
+   },
+   {
+    "text": "شجاع",
+    "romanization": "šojâ’",
+    "isName": false,
+    "caption": "The Persian word",
+    "sub": "brave"
+   },
+   {
+    "text": "بهادر",
+    "romanization": "bahādur",
+    "isName": false,
+    "caption": "A related word",
+    "sub": "brave, valiant, courageous"
+   },
+   {
+    "text": "Bahadur",
+    "romanization": null,
+    "isName": true,
+    "caption": "A given name",
+    "sub": "Masculine, from the same word"
+   }
+  ]
+ },
+ {
+  "word": "courage",
+  "labels": {
+   "en": {
+    "text": "Amory",
+    "sub": "English",
+    "isName": true
+   },
+   "ar": {
+    "text": "شجاعة",
+    "sub": "šajāʕa, Arabic",
+    "isName": false
+   },
+   "ja": {
+    "text": "勇",
+    "sub": "yū, Japanese",
+    "isName": true
+   },
+   "ru": {
+    "text": "храбрость",
+    "sub": "xrábrostʹ, Russian",
+    "isName": false
+   },
+   "la": {
+    "text": "audentia",
+    "sub": "Latin",
+    "isName": false
+   },
+   "ga": {
+    "text": "McMenamin",
+    "sub": "Irish",
+    "isName": true
+   },
+   "hi": {
+    "text": "हिम्मत",
+    "sub": "himmat, Hindi",
+    "isName": false
+   },
+   "sa": {
+    "text": "अभय",
+    "sub": "ábhaya, Sanskrit",
+    "isName": false
+   },
+   "fa": {
+    "text": "بهادر",
+    "sub": "bahādur, Persian",
+    "isName": true
+   },
+   "de": {
+    "text": "Mumm",
+    "sub": "German",
+    "isName": true
+   },
+   "pl": {
+    "text": "odwaga",
+    "sub": "Polish",
+    "isName": false
+   },
+   "es": {
+    "text": "valentía",
+    "sub": "Spanish",
+    "isName": false
+   },
+   "zh": {
+    "text": "勇敢",
+    "sub": "yǒnggǎn, Chinese",
+    "isName": false
+   },
+   "ko": {
+    "text": "용기",
+    "sub": "yonggi, Korean",
+    "isName": false
+   },
+   "ang": {
+    "text": "Ceolnoþ",
+    "sub": "Old English",
+    "isName": true
+   },
+   "el": {
+    "text": "θάρρος",
+    "sub": "thárros, Greek",
+    "isName": false
+   },
+   "sw": {
+    "text": "ujasiri",
+    "sub": "Swahili",
+    "isName": false
+   },
+   "is": {
+    "text": "hugrekki",
+    "sub": "Icelandic",
+    "isName": false
+   }
+  },
+  "chain": [
+   {
+    "text": "courage",
+    "romanization": null,
+    "isName": false,
+    "caption": "Your meaning",
+    "sub": "the quality of being confident, not afraid"
+   },
+   {
+    "text": "勇気",
+    "romanization": "yūki",
+    "isName": false,
+    "caption": "The Japanese word",
+    "sub": "courage"
+   },
+   {
+    "text": "勇",
+    "romanization": "yū",
+    "isName": false,
+    "caption": "A related word",
+    "sub": "bravery"
+   },
+   {
+    "text": "Yū",
+    "romanization": null,
+    "isName": true,
+    "caption": "A given name",
+    "sub": "Unisex, from the same word"
+   }
+  ]
+ },
+ {
+  "word": "river",
+  "labels": {
+   "en": {
+    "text": "Childrey",
+    "sub": "English",
+    "isName": true
+   },
+   "ar": {
+    "text": "نهر",
+    "sub": "nahr, Arabic",
+    "isName": false
+   },
+   "ja": {
+    "text": "大河",
+    "sub": "taiga, Japanese",
+    "isName": true
+   },
+   "ru": {
+    "text": "река",
+    "sub": "reká, Russian",
+    "isName": false
+   },
+   "la": {
+    "text": "fluvius",
+    "sub": "Latin",
+    "isName": false
+   },
+   "ga": {
+    "text": "Finglas",
+    "sub": "Irish",
+    "isName": true
+   },
+   "hi": {
+    "text": "सरिता",
+    "sub": "saritā, Hindi",
+    "isName": true
+   },
+   "sa": {
+    "text": "नदी",
+    "sub": "nadī́, Sanskrit",
+    "isName": false
+   },
+   "he": {
+    "text": "פלג",
+    "sub": "péleg, Hebrew",
+    "isName": true
+   },
+   "fa": {
+    "text": "دریا",
+    "sub": "daryā, Persian",
+    "isName": true
+   },
+   "de": {
+    "text": "Fluss",
+    "sub": "German",
+    "isName": false
+   },
+   "pl": {
+    "text": "rzeka",
+    "sub": "Polish",
+    "isName": false
+   },
+   "es": {
+    "text": "río",
+    "sub": "Spanish",
+    "isName": false
+   },
+   "zh": {
+    "text": "水流",
+    "sub": "shuǐliú, Chinese",
+    "isName": false
+   },
+   "ko": {
+    "text": "강",
+    "sub": "gang, Korean",
+    "isName": true
+   },
+   "ang": {
+    "text": "ea",
+    "sub": "Old English",
+    "isName": false
+   },
+   "el": {
+    "text": "ποτάμι",
+    "sub": "potámi, Greek",
+    "isName": false
+   },
+   "cy": {
+    "text": "afon",
+    "sub": "Welsh",
+    "isName": false
+   },
+   "sw": {
+    "text": "mto",
+    "sub": "Swahili",
+    "isName": false
+   },
+   "non": {
+    "text": "elfr",
+    "sub": "Old Norse",
+    "isName": false
+   },
+   "is": {
+    "text": "fljót",
+    "sub": "Icelandic",
+    "isName": false
+   }
+  },
+  "chain": [
+   {
+    "text": "river",
+    "romanization": null,
+    "isName": false,
+    "caption": "Your meaning",
+    "sub": "a large stream that flows to the sea"
+   },
+   {
+    "text": "नदी",
+    "romanization": "nadī",
+    "isName": false,
+    "caption": "The Hindi word",
+    "sub": "river"
+   },
+   {
+    "text": "सरिता",
+    "romanization": "saritā",
+    "isName": false,
+    "caption": "A related word",
+    "sub": "river, stream"
+   },
+   {
+    "text": "Sarita",
+    "romanization": null,
+    "isName": true,
+    "caption": "A given name",
+    "sub": "Feminine, from the same word"
+   }
+  ]
+ },
+ {
+  "word": "joy",
+  "labels": {
+   "en": {
+    "text": "happiness",
+    "sub": "English",
+    "isName": false
+   },
+   "ar": {
+    "text": "Farah",
+    "sub": "Arabic",
+    "isName": true
+   },
+   "ja": {
+    "text": "喜び",
+    "sub": "yorokobi, Japanese",
+    "isName": false
+   },
+   "ru": {
+    "text": "радость",
+    "sub": "rádostʹ, Russian",
+    "isName": false
+   },
+   "la": {
+    "text": "Laetitia",
+    "sub": "Latin",
+    "isName": true
+   },
+   "ga": {
+    "text": "áthas",
+    "sub": "Irish",
+    "isName": false
+   },
+   "hi": {
+    "text": "आनंद",
+    "sub": "ānand, Hindi",
+    "isName": true
+   },
+   "sa": {
+    "text": "सुख",
+    "sub": "sukhá, Sanskrit",
+    "isName": false
+   },
+   "he": {
+    "text": "שמחה",
+    "sub": "simkhá, Hebrew",
+    "isName": true
+   },
+   "fa": {
+    "text": "شاد",
+    "sub": "šâd, Persian",
+    "isName": false
+   },
+   "de": {
+    "text": "Freude",
+    "sub": "German",
+    "isName": false
+   },
+   "pl": {
+    "text": "radość",
+    "sub": "Polish",
+    "isName": false
+   },
+   "es": {
+    "text": "Alegría",
+    "sub": "Spanish",
+    "isName": true
+   },
+   "zh": {
+    "text": "欣喜",
+    "sub": "xīnxǐ, Chinese",
+    "isName": false
+   },
+   "ko": {
+    "text": "기쁨",
+    "sub": "gippeum, Korean",
+    "isName": false
+   },
+   "ang": {
+    "text": "Ceolwynn",
+    "sub": "Old English",
+    "isName": true
+   },
+   "el": {
+    "text": "χαρά",
+    "sub": "chará, Greek",
+    "isName": false
+   },
+   "cy": {
+    "text": "llawenydd",
+    "sub": "Welsh",
+    "isName": false
+   },
+   "sw": {
+    "text": "furaha",
+    "sub": "Swahili",
+    "isName": false
+   },
+   "non": {
+    "text": "gleði",
+    "sub": "Old Norse",
+    "isName": false
+   },
+   "is": {
+    "text": "gleði",
+    "sub": "Icelandic",
+    "isName": false
+   }
+  },
+  "chain": [
+   {
+    "text": "joy",
+    "romanization": null,
+    "isName": false,
+    "caption": "Your meaning",
+    "sub": "a feeling of extreme happiness"
+   },
+   {
+    "text": "gaudium",
+    "romanization": null,
+    "isName": false,
+    "caption": "The Latin word",
+    "sub": "joy, delight"
+   },
+   {
+    "text": "laetitia",
+    "romanization": null,
+    "isName": false,
+    "caption": "A related word",
+    "sub": "joy, gladness, happiness"
+   },
+   {
+    "text": "Laetitia",
+    "romanization": null,
+    "isName": true,
+    "caption": "A given name",
+    "sub": "Feminine, from the same word"
+   }
+  ]
+ },
+ {
+  "word": "gold",
+  "labels": {
+   "en": {
+    "text": "Orville",
+    "sub": "English",
+    "isName": true
+   },
+   "ar": {
+    "text": "ذهب",
+    "sub": "ḏahab, Arabic",
+    "isName": false
+   },
+   "ja": {
+    "text": "金",
+    "sub": "kin, Japanese",
+    "isName": false
+   },
+   "ru": {
+    "text": "Зарема",
+    "sub": "Zaréma, Russian",
+    "isName": true
+   },
+   "la": {
+    "text": "aurum",
+    "sub": "Latin",
+    "isName": false
+   },
+   "ga": {
+    "text": "Orla",
+    "sub": "Irish",
+    "isName": true
+   },
+   "hi": {
+    "text": "सोना",
+    "sub": "sonā, Hindi",
+    "isName": false
+   },
+   "sa": {
+    "text": "Hema",
+    "sub": "Sanskrit",
+    "isName": true
+   },
+   "he": {
+    "text": "זהב",
+    "sub": "zaháv, Hebrew",
+    "isName": false
+   },
+   "fa": {
+    "text": "زر",
+    "sub": "zar, Persian",
+    "isName": false
+   },
+   "de": {
+    "text": "Gold",
+    "sub": "German",
+    "isName": false
+   },
+   "pl": {
+    "text": "złoto",
+    "sub": "Polish",
+    "isName": false
+   },
+   "es": {
+    "text": "oro",
+    "sub": "Spanish",
+    "isName": false
+   },
+   "zh": {
+    "text": "金子",
+    "sub": "jīnzi, Chinese",
+    "isName": false
+   },
+   "ko": {
+    "text": "금",
+    "sub": "geum, Korean",
+    "isName": false
+   },
+   "ang": {
+    "text": "Gold",
+    "sub": "Old English",
+    "isName": true
+   },
+   "el": {
+    "text": "χρυσός",
+    "sub": "chrysós, Greek",
+    "isName": false
+   },
+   "cy": {
+    "text": "Eurwen",
+    "sub": "Welsh",
+    "isName": true
+   },
+   "sw": {
+    "text": "dhahabu",
+    "sub": "Swahili",
+    "isName": false
+   },
+   "non": {
+    "text": "gull",
+    "sub": "Old Norse",
+    "isName": false
+   },
+   "is": {
+    "text": "gull",
+    "sub": "Icelandic",
+    "isName": false
+   }
+  },
+  "chain": [
+   {
+    "text": "gold",
+    "romanization": null,
+    "isName": false,
+    "caption": "Your meaning",
+    "sub": "a heavy yellow metal of great value"
+   },
+   {
+    "text": "aur",
+    "romanization": null,
+    "isName": false,
+    "caption": "The Welsh word",
+    "sub": "gold"
+   },
+   {
+    "text": "Aur",
+    "romanization": null,
+    "isName": true,
+    "caption": "A given name",
+    "sub": "Feminine, from the same word"
+   }
+  ]
+ },
+ {
+  "word": "dawn",
+  "labels": {
+   "en": {
+    "text": "Adah",
+    "sub": "English",
+    "isName": true
+   },
+   "ar": {
+    "text": "فجر",
+    "sub": "fajr, Arabic",
+    "isName": true
+   },
+   "ja": {
+    "text": "暁",
+    "sub": "akatsuki, Japanese",
+    "isName": true
+   },
+   "ru": {
+    "text": "Анатолий",
+    "sub": "Anatólij, Russian",
+    "isName": true
+   },
+   "la": {
+    "text": "Anatolius",
+    "sub": "Latin",
+    "isName": true
+   },
+   "ga": {
+    "text": "camhaoir",
+    "sub": "Irish",
+    "isName": false
+   },
+   "hi": {
+    "text": "उषा",
+    "sub": "uṣā, Hindi",
+    "isName": true
+   },
+   "sa": {
+    "text": "प्रभात",
+    "sub": "prabhātá, Sanskrit",
+    "isName": false
+   },
+   "he": {
+    "text": "האיר",
+    "sub": "he’ír, Hebrew",
+    "isName": false
+   },
+   "fa": {
+    "text": "پگاه",
+    "sub": "pagāh, Persian",
+    "isName": true
+   },
+   "de": {
+    "text": "Anatol",
+    "sub": "German",
+    "isName": true
+   },
+   "pl": {
+    "text": "Anatol",
+    "sub": "Polish",
+    "isName": true
+   },
+   "es": {
+    "text": "alborear",
+    "sub": "Spanish",
+    "isName": false
+   },
+   "zh": {
+    "text": "黎明",
+    "sub": "límíng, Chinese",
+    "isName": false
+   },
+   "ko": {
+    "text": "밝다",
+    "sub": "bakda, Korean",
+    "isName": false
+   },
+   "ang": {
+    "text": "Earendel",
+    "sub": "Old English",
+    "isName": true
+   },
+   "el": {
+    "text": "ξημερώνω",
+    "sub": "ximeróno, Greek",
+    "isName": false
+   },
+   "cy": {
+    "text": "dyddio",
+    "sub": "Welsh",
+    "isName": false
+   },
+   "sw": {
+    "text": "kucha",
+    "sub": "Swahili",
+    "isName": false
+   },
+   "non": {
+    "text": "dýja",
+    "sub": "Old Norse",
+    "isName": false
+   },
+   "is": {
+    "text": "dagrenning",
+    "sub": "Icelandic",
+    "isName": false
+   }
+  },
+  "chain": [
+   {
+    "text": "dawn",
+    "romanization": null,
+    "isName": false,
+    "caption": "Your meaning",
+    "sub": "to begin to brighten with daylight"
+   },
+   {
+    "text": "उषा",
+    "romanization": "uṣā",
+    "isName": false,
+    "caption": "The Hindi word",
+    "sub": "dawn, daybreak"
+   },
+   {
+    "text": "प्रत्युष",
+    "romanization": "pratyuṣ",
+    "isName": false,
+    "caption": "A related word",
+    "sub": "dawn, daybreak"
+   },
+   {
+    "text": "Pratyush",
+    "romanization": null,
+    "isName": true,
+    "caption": "A given name",
+    "sub": "Masculine, from the same word"
+   }
+  ]
+ },
+ {
+  "word": "fire",
+  "labels": {
+   "en": {
+    "text": "fire",
+    "sub": "English",
+    "isName": false
+   },
+   "ar": {
+    "text": "حريقة",
+    "sub": "ḥarīqa, Arabic",
+    "isName": false
+   },
+   "ja": {
+    "text": "火災",
+    "sub": "kasai, Japanese",
+    "isName": false
+   },
+   "ru": {
+    "text": "огонь",
+    "sub": "ogónʹ, Russian",
+    "isName": false
+   },
+   "la": {
+    "text": "Ignatius",
+    "sub": "Latin",
+    "isName": true
+   },
+   "ga": {
+    "text": "Aidan",
+    "sub": "Irish",
+    "isName": true
+   },
+   "hi": {
+    "text": "अग्निकांड",
+    "sub": "agnikāṇḍ, Hindi",
+    "isName": false
+   },
+   "sa": {
+    "text": "दाह",
+    "sub": "dāha, Sanskrit",
+    "isName": false
+   },
+   "he": {
+    "text": "שריפה",
+    "sub": "s’refá, Hebrew",
+    "isName": false
+   },
+   "fa": {
+    "text": "آتش",
+    "sub": "ātaš, Persian",
+    "isName": false
+   },
+   "de": {
+    "text": "Feuer",
+    "sub": "German",
+    "isName": false
+   },
+   "pl": {
+    "text": "Ignacy",
+    "sub": "Polish",
+    "isName": true
+   },
+   "es": {
+    "text": "Ignacio",
+    "sub": "Spanish",
+    "isName": true
+   },
+   "zh": {
+    "text": "失火",
+    "sub": "shīhuǒ, Chinese",
+    "isName": false
+   },
+   "ko": {
+    "text": "불",
+    "sub": "bul, Korean",
+    "isName": false
+   },
+   "ang": {
+    "text": "Bryne",
+    "sub": "Old English",
+    "isName": true
+   },
+   "el": {
+    "text": "πυρκαγιά",
+    "sub": "pyrkagiá, Greek",
+    "isName": false
+   },
+   "cy": {
+    "text": "Aeddan",
+    "sub": "Welsh",
+    "isName": true
+   },
+   "sw": {
+    "text": "janga",
+    "sub": "Swahili",
+    "isName": false
+   },
+   "non": {
+    "text": "Guðbrandr",
+    "sub": "Old Norse",
+    "isName": true
+   },
+   "is": {
+    "text": "Eldur",
+    "sub": "Icelandic",
+    "isName": true
+   }
+  },
+  "chain": [
+   {
+    "text": "fire",
+    "romanization": null,
+    "isName": false,
+    "caption": "Your meaning",
+    "sub": "an occurrence of fire, causing damage"
+   },
+   {
+    "text": "eldur",
+    "romanization": null,
+    "isName": false,
+    "caption": "The Icelandic word",
+    "sub": "fire"
+   },
+   {
+    "text": "Eldur",
+    "romanization": null,
+    "isName": true,
+    "caption": "A given name",
+    "sub": "Masculine, from the same word"
+   }
+  ]
+ },
+ {
+  "word": "ocean",
+  "labels": {
+   "en": {
+    "text": "sea",
+    "sub": "English",
+    "isName": false
+   },
+   "ar": {
+    "text": "محيط",
+    "sub": "muḥīṭ, Arabic",
+    "isName": false
+   },
+   "ja": {
+    "text": "海",
+    "sub": "umi, Japanese",
+    "isName": true
+   },
+   "ru": {
+    "text": "океан",
+    "sub": "okeán, Russian",
+    "isName": false
+   },
+   "la": {
+    "text": "oceanus",
+    "sub": "Latin",
+    "isName": false
+   },
+   "ga": {
+    "text": "aigéan",
+    "sub": "Irish",
+    "isName": false
+   },
+   "hi": {
+    "text": "समुद्र",
+    "sub": "samudra, Hindi",
+    "isName": false
+   },
+   "sa": {
+    "text": "Arnav",
+    "sub": "Sanskrit",
+    "isName": true
+   },
+   "he": {
+    "text": "ים",
+    "sub": "yam, Hebrew",
+    "isName": false
+   },
+   "fa": {
+    "text": "دریا",
+    "sub": "daryā, Persian",
+    "isName": true
+   },
+   "de": {
+    "text": "Weltmeer",
+    "sub": "German",
+    "isName": false
+   },
+   "pl": {
+    "text": "Małgorzata",
+    "sub": "Polish",
+    "isName": true
+   },
+   "es": {
+    "text": "Afrodita",
+    "sub": "Spanish",
+    "isName": true
+   },
+   "zh": {
+    "text": "海洋",
+    "sub": "hǎiyáng, Chinese",
+    "isName": false
+   },
+   "ko": {
+    "text": "바다",
+    "sub": "bada, Korean",
+    "isName": false
+   },
+   "ang": {
+    "text": "garsecg",
+    "sub": "Old English",
+    "isName": false
+   },
+   "el": {
+    "text": "ωκεανός",
+    "sub": "okeanós, Greek",
+    "isName": false
+   },
+   "cy": {
+    "text": "Arfor",
+    "sub": "Welsh",
+    "isName": true
+   },
+   "sw": {
+    "text": "bahari",
+    "sub": "Swahili",
+    "isName": false
+   },
+   "non": {
+    "text": "haf",
+    "sub": "Old Norse",
+    "isName": false
+   },
+   "is": {
+    "text": "Hlér",
+    "sub": "Icelandic",
+    "isName": true
+   }
+  },
+  "chain": [
+   {
+    "text": "ocean",
+    "romanization": null,
+    "isName": false,
+    "caption": "Your meaning",
+    "sub": "one of the large bodies of water"
+   },
+   {
+    "text": "اقیانوس",
+    "romanization": "uqyānūs",
+    "isName": false,
+    "caption": "The Persian word",
+    "sub": "ocean"
+   },
+   {
+    "text": "دریا",
+    "romanization": "daryā",
+    "isName": false,
+    "caption": "A related word",
+    "sub": "sea; ocean"
+   },
+   {
+    "text": "Darya",
+    "romanization": null,
+    "isName": true,
+    "caption": "A given name",
+    "sub": "Feminine, from the same word"
+   }
+  ]
+ },
+ {
+  "word": "grace",
+  "labels": {
+   "en": {
+    "text": "Ana",
+    "sub": "English",
+    "isName": true
+   },
+   "ar": {
+    "text": "إنعام",
+    "sub": "ʔinʕām, Arabic",
+    "isName": true
+   },
+   "ja": {
+    "text": "恵み",
+    "sub": "megumi, Japanese",
+    "isName": true
+   },
+   "ru": {
+    "text": "грация",
+    "sub": "grácija, Russian",
+    "isName": false
+   },
+   "la": {
+    "text": "venustas",
+    "sub": "Latin",
+    "isName": false
+   },
+   "ga": {
+    "text": "grás",
+    "sub": "Irish",
+    "isName": false
+   },
+   "hi": {
+    "text": "इनायत",
+    "sub": "ināyat, Hindi",
+    "isName": true
+   },
+   "sa": {
+    "text": "Kritagya",
+    "sub": "Sanskrit",
+    "isName": true
+   },
+   "he": {
+    "text": "חסד",
+    "sub": "khésed, Hebrew",
+    "isName": false
+   },
+   "fa": {
+    "text": "لطف",
+    "sub": "lutf, Persian",
+    "isName": false
+   },
+   "de": {
+    "text": "Anmut",
+    "sub": "German",
+    "isName": false
+   },
+   "pl": {
+    "text": "Aneta",
+    "sub": "Polish",
+    "isName": true
+   },
+   "es": {
+    "text": "Gracia",
+    "sub": "Spanish",
+    "isName": true
+   },
+   "zh": {
+    "text": "善意",
+    "sub": "shànyì, Chinese",
+    "isName": false
+   },
+   "ko": {
+    "text": "매력",
+    "sub": "maeryeok, Korean",
+    "isName": false
+   },
+   "ang": {
+    "text": "wynsumnes",
+    "sub": "Old English",
+    "isName": false
+   },
+   "el": {
+    "text": "χάρη",
+    "sub": "chári, Greek",
+    "isName": false
+   },
+   "cy": {
+    "text": "Anna",
+    "sub": "Welsh",
+    "isName": true
+   },
+   "sw": {
+    "text": "haiba",
+    "sub": "Swahili",
+    "isName": false
+   },
+   "non": {
+    "text": "fegrð",
+    "sub": "Old Norse",
+    "isName": false
+   },
+   "is": {
+    "text": "prýði",
+    "sub": "Icelandic",
+    "isName": false
+   }
+  },
+  "chain": [
+   {
+    "text": "grace",
+    "romanization": null,
+    "isName": false,
+    "caption": "Your meaning",
+    "sub": "charming, pleasing qualities"
+   },
+   {
+    "text": "恩寵",
+    "romanization": "onchō",
+    "isName": false,
+    "caption": "The Japanese word",
+    "sub": "grace, favour"
+   },
+   {
+    "text": "恵み",
+    "romanization": "megumi",
+    "isName": false,
+    "caption": "A related word",
+    "sub": "blessing"
+   },
+   {
+    "text": "Megumi",
+    "romanization": null,
+    "isName": true,
+    "caption": "A given name",
+    "sub": "Feminine, from the same word"
+   }
+  ]
+ },
+ {
+  "word": "strength",
+  "labels": {
+   "en": {
+    "text": "Audrey",
+    "sub": "English",
+    "isName": true
+   },
+   "ar": {
+    "text": "قوة",
+    "sub": "quwwa, Arabic",
+    "isName": false
+   },
+   "ja": {
+    "text": "強さ",
+    "sub": "tsuyosa, Japanese",
+    "isName": false
+   },
+   "ru": {
+    "text": "мощность",
+    "sub": "móščnostʹ, Russian",
+    "isName": false
+   },
+   "la": {
+    "text": "vis",
+    "sub": "Latin",
+    "isName": false
+   },
+   "ga": {
+    "text": "cumhacht",
+    "sub": "Irish",
+    "isName": false
+   },
+   "hi": {
+    "text": "रुस्तम",
+    "sub": "rustam, Hindi",
+    "isName": true
+   },
+   "sa": {
+    "text": "सहस्",
+    "sub": "sáhas, Sanskrit",
+    "isName": false
+   },
+   "he": {
+    "text": "עוצמה",
+    "sub": "otsmá, Hebrew",
+    "isName": false
+   },
+   "fa": {
+    "text": "توان",
+    "sub": "tawān, Persian",
+    "isName": false
+   },
+   "de": {
+    "text": "Elfriede",
+    "sub": "German",
+    "isName": true
+   },
+   "pl": {
+    "text": "Siła",
+    "sub": "Polish",
+    "isName": true
+   },
+   "es": {
+    "text": "potencia",
+    "sub": "Spanish",
+    "isName": false
+   },
+   "zh": {
+    "text": "力度",
+    "sub": "lìdù, Chinese",
+    "isName": false
+   },
+   "ko": {
+    "text": "위력",
+    "sub": "wiryeok, Korean",
+    "isName": false
+   },
+   "ang": {
+    "text": "Beorhtþryþ",
+    "sub": "Old English",
+    "isName": true
+   },
+   "el": {
+    "text": "δύναμη",
+    "sub": "dýnami, Greek",
+    "isName": false
+   },
+   "cy": {
+    "text": "nerth",
+    "sub": "Welsh",
+    "isName": false
+   },
+   "sw": {
+    "text": "nguvu",
+    "sub": "Swahili",
+    "isName": false
+   },
+   "non": {
+    "text": "máttr",
+    "sub": "Old Norse",
+    "isName": false
+   },
+   "is": {
+    "text": "styrkur",
+    "sub": "Icelandic",
+    "isName": false
+   }
+  },
+  "chain": [
+   {
+    "text": "strength",
+    "romanization": null,
+    "isName": false,
+    "caption": "Your meaning",
+    "sub": "the intensity of a force or power"
+   },
+   {
+    "text": "siła",
+    "romanization": null,
+    "isName": false,
+    "caption": "The Polish word",
+    "sub": "strength"
+   },
+   {
+    "text": "Siła",
+    "romanization": null,
+    "isName": true,
+    "caption": "A surname",
+    "sub": "From the same word"
+   }
+  ]
+ },
+ {
+  "word": "moon",
+  "labels": {
+   "en": {
+    "text": "Luna",
+    "sub": "English",
+    "isName": true
+   },
+   "ar": {
+    "text": "ماهيتاب",
+    "sub": "māhītāb, Arabic",
+    "isName": true
+   },
+   "ja": {
+    "text": "月",
+    "sub": "tsuki, Japanese",
+    "isName": true
+   },
+   "ru": {
+    "text": "луна",
+    "sub": "luná, Russian",
+    "isName": false
+   },
+   "la": {
+    "text": "luna",
+    "sub": "Latin",
+    "isName": false
+   },
+   "ga": {
+    "text": "gealach",
+    "sub": "Irish",
+    "isName": false
+   },
+   "hi": {
+    "text": "हिमांशु",
+    "sub": "himāñśu, Hindi",
+    "isName": true
+   },
+   "sa": {
+    "text": "Chandra",
+    "sub": "Sanskrit",
+    "isName": true
+   },
+   "he": {
+    "text": "לבנה",
+    "sub": "l’vaná, Hebrew",
+    "isName": true
+   },
+   "fa": {
+    "text": "قمر",
+    "sub": "qamar, Persian",
+    "isName": false
+   },
+   "de": {
+    "text": "Mond",
+    "sub": "German",
+    "isName": false
+   },
+   "pl": {
+    "text": "księżyc",
+    "sub": "Polish",
+    "isName": false
+   },
+   "es": {
+    "text": "Luna",
+    "sub": "Spanish",
+    "isName": true
+   },
+   "zh": {
+    "text": "月亮",
+    "sub": "yuèliang, Chinese",
+    "isName": false
+   },
+   "ko": {
+    "text": "태음",
+    "sub": "taeeum, Korean",
+    "isName": false
+   },
+   "ang": {
+    "text": "mona",
+    "sub": "Old English",
+    "isName": false
+   },
+   "el": {
+    "text": "φεγγάρι",
+    "sub": "fengári, Greek",
+    "isName": false
+   },
+   "cy": {
+    "text": "lloer",
+    "sub": "Welsh",
+    "isName": false
+   },
+   "sw": {
+    "text": "mwezi",
+    "sub": "Swahili",
+    "isName": false
+   },
+   "non": {
+    "text": "tungl",
+    "sub": "Old Norse",
+    "isName": false
+   },
+   "is": {
+    "text": "Mánadís",
+    "sub": "Icelandic",
+    "isName": true
+   }
+  },
+  "chain": [
+   {
+    "text": "moon",
+    "romanization": null,
+    "isName": false,
+    "caption": "Your meaning",
+    "sub": "a natural satellite of a planet"
+   },
+   {
+    "text": "ירח",
+    "romanization": "yaréakh",
+    "isName": false,
+    "caption": "The Hebrew word",
+    "sub": "moon"
+   },
+   {
+    "text": "לבנה",
+    "romanization": "l’vaná",
+    "isName": false,
+    "caption": "A related word",
+    "sub": "the moon"
+   },
+   {
+    "text": "Levana",
+    "romanization": null,
+    "isName": true,
+    "caption": "A given name",
+    "sub": "Feminine, from the same word"
+   }
+  ]
+ }
+]

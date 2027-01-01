@@ -160,11 +160,3 @@ export interface NameResult {
   // Stage 8. Present on green and gradient cards, absent on yellow ones.
   green?: GreenCardPayload | null;
 }
-
-export interface SelectedSense {
-  senseId: number;
-  word: string;
-  language: string;
-  partOfSpeech: string;
-  definition: string;
-}

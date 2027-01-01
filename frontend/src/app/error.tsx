@@ -18,14 +18,14 @@ export default function Error({
   }, [error]);
 
   return (
-    <main className="bg-stone-50">
-      <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
-        <h1 className="text-3xl font-bold tracking-tight">Something went wrong</h1>
-        <p className="mt-4 leading-7 text-slate-600">
+    <main>
+      <div className="mx-auto box-content max-w-[560px] px-[clamp(20px,3vw,40px)] py-16">
+        <h1 className="text-[40px] leading-tight font-bold tracking-[-0.012em]">Something went wrong</h1>
+        <p className="mt-4 text-lg leading-[1.6]">
           Please try again. If it keeps happening, email{" "}
           <a
             href="mailto:contact@nameleaf.app"
-            className="underline decoration-slate-300 underline-offset-2 hover:decoration-slate-600"
+            className="underline underline-offset-2 hover:text-name-ink"
           >
             contact@nameleaf.app
           </a>
@@ -35,13 +35,13 @@ export default function Error({
           <button
             type="button"
             onClick={() => retry()}
-            className="inline-flex min-h-11 items-center rounded-full bg-slate-900 px-5 font-semibold text-white transition hover:bg-slate-700"
+            className="cursor-pointer inline-flex min-h-11 items-center rounded-md bg-btn px-5 font-sans text-base font-semibold text-btn-ink"
           >
             Try again
           </button>
           <Link
             href="/"
-            className="inline-flex min-h-11 items-center rounded-full border border-slate-300 bg-white px-5 font-semibold text-slate-900 transition hover:bg-slate-100"
+            className="inline-flex min-h-11 items-center rounded-md border border-limb2 bg-panel px-5 font-sans text-base font-semibold text-ink"
           >
             Home
           </Link>
