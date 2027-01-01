@@ -88,12 +88,14 @@ const Drawing = memo(function Drawing({
   drawing,
   label,
   cardId,
+  startId,
   behind,
   front,
 }: {
   drawing: TreeDrawing;
   label: string;
   cardId: string;
+  startId?: string;
   behind?: ReactNode;
   front?: ReactNode;
 }) {
@@ -131,6 +133,7 @@ const Drawing = memo(function Drawing({
           key={hit.key}
           type="button"
           data-hit={index}
+          data-start={hit.key === startId ? "" : undefined}
           aria-label={hitLabel(hit)}
           aria-describedby={hit.target.kind === "result" ? cardId : undefined}
           className="absolute origin-[0_50%] cursor-pointer rounded-[4px] outline-offset-0 hover:outline-2 hover:outline-gold focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-gold"
@@ -149,6 +152,38 @@ const Drawing = memo(function Drawing({
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
+/** With less than this of the box on screen, go by the whole box. */
+const LEAST_ON_SCREEN = 80;
+
+/**
+ * Scrolls the box to its start word if no word or name is in view. On a big
+ * wheel the middle is all branches. Only the part of the box inside the window
+ * counts, because on a phone much of it starts below the screen.
+ */
+function showStartWord(box: HTMLElement) {
+  const start = box.querySelector("[data-start]");
+  if (!start) return;
+  const edge = box.getBoundingClientRect();
+  let top = Math.max(edge.top, 0);
+  let bottom = Math.min(edge.bottom, window.innerHeight);
+  if (bottom - top < LEAST_ON_SCREEN) ({ top, bottom } = edge);
+  const middleOf = (el: Element) => {
+    const { left, right, top, bottom } = el.getBoundingClientRect();
+    return { x: (left + right) / 2, y: (top + bottom) / 2 };
+  };
+  // Only words and names have a card; "+N more" has none.
+  const inView = [...box.querySelectorAll("[data-hit][aria-describedby]")].some(
+    (el) => {
+      const { x, y } = middleOf(el);
+      return x >= edge.left && x <= edge.right && y >= top && y <= bottom;
+    }
+  );
+  if (inView) return;
+  const { x, y } = middleOf(start);
+  box.scrollLeft += x - (edge.left + edge.right) / 2;
+  box.scrollTop += y - (top + bottom) / 2;
+}
+
 /** How far the mouse moves before a press becomes a drag. */
 const DRAG_START = 4;
 
@@ -160,6 +195,7 @@ export function TreeStage({
   note,
   size,
   boxed = false,
+  startId,
   behind,
   front,
   showLanguageList,
@@ -173,6 +209,8 @@ export function TreeStage({
   size: CSSProperties;
   /** A drawing too big for the page: scrolls both ways in a box of its own. */
   boxed?: boolean;
+  /** Result to start at when a boxed drawing would open with no word in view. */
+  startId?: string;
   behind?: ReactNode;
   front?: ReactNode;
   showLanguageList(languageKey: string): void;
@@ -190,14 +228,16 @@ export function TreeStage({
   const cardId = useId();
   const endId = useId();
 
-  // Start at the trunk or the centre. Again when the drawing changes size, but
-  // not when real text widths replace the estimates: those don't change it.
+  // Start at the trunk or the centre, or at the start word. Again when the
+  // drawing changes size, but not when real text widths replace the estimates:
+  // those don't change it.
   useLayoutEffect(() => {
     const box = scrollRef.current;
     if (!box) return;
     box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2;
     box.scrollTop = (box.scrollHeight - box.clientHeight) / 2;
-  }, [drawing.width, drawing.height]);
+    if (boxed) showStartWord(box);
+  }, [drawing.width, drawing.height, boxed]);
 
   // One set of handlers for up to a thousand buttons.
   const hitAt = (target: EventTarget) => {
@@ -314,6 +354,7 @@ export function TreeStage({
               drawing={drawing}
               label={label}
               cardId={cardId}
+              startId={startId}
               behind={behind}
               front={front}
             />

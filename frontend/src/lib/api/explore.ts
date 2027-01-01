@@ -1,5 +1,7 @@
+import { shownRomanization } from "@/features/generator/result-model";
 import type {
   GreenCardPayload,
+  GreenVariant,
   HopPathStep,
   NameResult,
 } from "@/features/generator/types";
@@ -127,10 +129,16 @@ export interface ExploreSelectedSensesResult {
   results: NameResult[];
 }
 
+const toShownVariant = (v: GreenVariant): GreenVariant => ({
+  ...v,
+  romanization: shownRomanization(v.romanization, v.languageCode),
+});
+
 // D3 adapter: explore-v2 sends ExploreV2Result; the UI consumes NameResult.
-// Every field here is real backend output; NameResult's other optional fields
-// (parts, flavors, matchedConcept, ...) are mock/generator-era and never come
-// from this endpoint.
+// Every field here is real backend output, with romanisations as
+// shownRomanization() gives them. NameResult's other optional fields (parts,
+// flavors, matchedConcept, ...) are mock/generator-era and never come from
+// this endpoint.
 export function toNameResult(r: ExploreV2Result): NameResult {
   return {
     id: r.id,
@@ -150,8 +158,12 @@ export function toNameResult(r: ExploreV2Result): NameResult {
     path: r.path,
     languageCode: r.languageCode,
     rootRung: r.rootRung,
-    romanization: r.romanization,
-    green: r.green,
+    romanization: shownRomanization(r.romanization, r.languageCode),
+    green: r.green && {
+      ...r.green,
+      variants: r.green.variants.map(toShownVariant),
+      cognates: r.green.cognates.map(toShownVariant),
+    },
   };
 }
 

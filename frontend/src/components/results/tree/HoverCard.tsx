@@ -318,8 +318,8 @@ function CardText({
         )}
         {facts.hiddenTrigger && (
           <p className="mt-0.5 font-sans text-base leading-[1.45]">
-            Found through the English word “{facts.hiddenTrigger}”, which is not
-            among the displayed languages.
+            Found through the English word “{facts.hiddenTrigger}”, which
+            isn&apos;t shown here.
           </p>
         )}
         {facts.matchNote && (

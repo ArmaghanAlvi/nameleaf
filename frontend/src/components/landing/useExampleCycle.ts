@@ -7,7 +7,7 @@ const TYPE_MS = 1150;
 // The new word's labels are put in place, unseen, just before it grows.
 const SWAP_MS = 90;
 const SETTLE_MS = 250;
-const holdMs = () => 3000 + Math.random() * 2000;
+const holdMs = () => 4000 + Math.random() * 2000;
 const LIMB_EASING = "cubic-bezier(.45,.05,.35,1)";
 
 /** All examples in random order, not starting with the one just shown. */

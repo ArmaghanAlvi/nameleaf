@@ -1,10 +1,10 @@
 import { ImageResponse } from "next/og";
-import { markDataUri } from "@/lib/brand";
+import { ICON_DATA_URI } from "@/lib/brand";
 
 export const size = { width: 180, height: 180 };
 export const contentType = "image/png";
 
-// The mark on white with padding (iOS adds its own rounded corners).
+// The icon on white with padding (iOS adds its own rounded corners).
 export default function AppleIcon() {
   return new ImageResponse(
     (
@@ -18,7 +18,7 @@ export default function AppleIcon() {
           background: "#ffffff",
         }}
       >
-        <img src={markDataUri()} width={124} height={124} alt="" />
+        <img src={ICON_DATA_URI} width={124} height={124} alt="" />
       </div>
     ),
     { ...size },

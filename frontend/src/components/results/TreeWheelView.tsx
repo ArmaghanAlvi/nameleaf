@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import type { LanguageTree } from "@/features/generator/result-model";
 import type { ResultsViewProps } from "@/features/generator/view-model";
 import { TreeStage } from "./tree/TreeStage";
 import { useTextMeasure } from "./tree/useTextMeasure";
@@ -8,6 +9,16 @@ import { layoutWheel, MOCK_WHEEL_SIZE } from "./tree/wheel-layout";
 
 /** Above this many words and names side by side, suggest another view. */
 const MANY_SLOTS = 240;
+
+/** The searched language's root word, else the first root, else the first name. */
+function startIdOf(trees: LanguageTree[]): string | undefined {
+  const roots = trees.flatMap((t) => (t.root ? [t.root.result] : []));
+  const start =
+    roots.find((r) => r.rootRung === "selected") ??
+    roots[0] ??
+    trees[0]?.names[0];
+  return start?.id;
+}
 
 /** Tree (Wheel): the tree from above, one ring per step from the meaning. */
 export function TreeWheelView({ model, showLanguageList }: ResultsViewProps) {
@@ -75,6 +86,7 @@ export function TreeWheelView({ model, showLanguageList }: ResultsViewProps) {
         width: `clamp(${980 * scale}px, ${100 * scale}%, ${1200 * scale}px)`,
       }}
       boxed={scale > 1.001}
+      startId={startIdOf(trees)}
       behind={behind}
       front={front}
       showLanguageList={showLanguageList}

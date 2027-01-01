@@ -9,6 +9,29 @@ export function kindOf(r: NameResult): ResultKind {
 }
 export const isName = (r: NameResult) => kindOf(r) !== "word";
 
+/**
+ * A romanisation as we show it. Sanskrit ones mark the Vedic pitch accent on a
+ * vowel ("vīrá"), which ordinary romanisation leaves out and our font can't
+ * always stack, so it is dropped. The accent in "ś" is part of the letter and
+ * stays. Other languages are never changed. Called once, where API results come
+ * in (lib/api/explore.ts), so every view shows the same text.
+ */
+export function shownRomanization(
+  romanization: string | null | undefined,
+  languageCode: string | null | undefined
+): string | null {
+  if (!romanization) return null;
+  if (languageCode !== "sa") return romanization;
+  // Decomposed: a vowel (or vocalic r, l), its length or nasal marks, the accent.
+  return romanization
+    .normalize("NFD")
+    .replace(
+      /((?:[aeiou]|[rl][\u0323\u0325])[\u0303\u0304\u0306]*)[\u0300\u0301]/gi,
+      "$1"
+    )
+    .normalize("NFC");
+}
+
 const NON_LATIN = /[^\u0000-\u024f\u0300-\u036f\u1e00-\u1eff\s'\u2019-]/;
 const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase("en") + s.slice(1);
 

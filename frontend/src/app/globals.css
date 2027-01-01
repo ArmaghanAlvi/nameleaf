@@ -26,9 +26,9 @@
   --ghost: #24533D;         /* background leaf */
   --ghost-o: 0.035;         /* its opacity */
   --eg: #747F78;            /* example word, select borders */
-  /* The mark's colour on the page: the name-leaf green of each mode. The icons
-     and share image have no CSS and use BRAND.color (src/lib/brand.ts), which
-     is a darker green on purpose: the two are not meant to match. */
+  /* The logo's leaf, behind white letters in both modes, so dark mode's green
+     stays dark enough to read them. The icons and share image have no CSS:
+     their colours are in src/lib/brand.ts. */
   --brand: #2E6E4E;
 }
 @media (prefers-color-scheme: dark) {
@@ -54,7 +54,7 @@
     --ghost: #8FC3A6;
     --ghost-o: 0.045;
     --eg: #8C968F;
-    --brand: #7DBB98;
+    --brand: #357A5A;
   }
 }
 

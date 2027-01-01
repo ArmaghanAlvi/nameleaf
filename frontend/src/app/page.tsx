@@ -58,15 +58,9 @@ export default function HomePage() {
         </svg>
       </div>
 
-      <header className="relative mx-auto flex w-full max-w-[1320px] items-center justify-between px-[clamp(20px,2.4vw,32px)] pt-3.5">
+      <header className="relative mx-auto flex w-full max-w-[1320px] items-center px-[clamp(20px,2.4vw,32px)] pt-3.5">
         <Link href="/" className="inline-flex min-h-11 items-center">
           <Wordmark />
-        </Link>
-        <Link
-          href="/sources"
-          className="flex min-h-11 items-center font-sans text-[17px] underline hover:text-name-ink"
-        >
-          Sources
         </Link>
       </header>
 
@@ -75,8 +69,10 @@ export default function HomePage() {
           Every name grows from a meaning
         </h1>
         <p className="mt-3.5 max-w-[620px] text-center text-xl leading-normal text-pretty text-mute">
-          Choose a meaning and discover real names and words that share it{" "}
-          <span className="inline-block">from across 21 languages.</span>
+          Choose a meaning and discover real names and words that{" "}
+          <span className="sm:inline-block">
+            share it from across 21 languages.
+          </span>
         </p>
       </Landing>
     </div>
