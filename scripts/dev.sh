@@ -13,13 +13,7 @@ cd "$ROOT"
 source scripts/lib.sh
 
 ensure_docker || exit 1
-docker compose -f docker-compose.yml up -d db
-tries=0
-until docker compose -f docker-compose.yml exec -T db pg_isready -q -U postgres; do
-    tries=$((tries + 1))
-    (( tries < 60 )) || { echo "ERROR: the database is not ready" >&2; exit 1; }
-    sleep "${NAMELEAF_POLL_SECONDS:-1}"
-done
+start_database || exit 1
 
 stopping=0
 trap 'stopping=1' INT TERM HUP

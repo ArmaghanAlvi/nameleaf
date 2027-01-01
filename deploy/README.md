@@ -8,7 +8,8 @@ server (CLAUDE.md Safety rule 2).
 
 **Everyday use goes through `make`** (`make help`; settings in `local.mk`,
 from `local.mk.example`): `make deploy` runs `images.sh build`, `images.sh ship`
-and `deploy.sh deploy` with the checks around them. This file is the reference
+and `deploy.sh deploy` with the checks around them, and `make pins` and
+`make admin` send pinned meanings through `server/pins.sh`. This file is the reference
 for the scripts, and for setting up a new server.
 
 - Every remote-facing script takes an **SSH alias** as a required argument.
@@ -56,7 +57,7 @@ Order on a new server:
 | Script | Runs on | Purpose | Arguments |
 |---|---|---|---|
 | `server/setup.sh` | server, as root | Hardening and setup (6c): preflight against E-0.6, data volume, firewall, Docker, user, SSH, dirs, backup and warm-cache cron | `preflight` or `apply`; `[--data-device DEV] [--data-size-gb N]`; `apply --format-data-device DEV` to format the data volume |
-| `images.sh` | Mac | Build `linux/arm64` images tagged with the git short SHA (12 chars), with the server's SITE_URL; ship over SSH (6a, 6d) | `build --site-url URL`; `ship --alias A [--tag T] [--replace-tag]` |
+| `images.sh` | Mac | Build `linux/arm64` images tagged with the git short SHA (12 chars), with the server's SITE_URL; ship over SSH, sending only the parts the server lacks (6a, 6d) | `build --site-url URL`; `ship --alias A [--tag T] [--replace-tag]` |
 | `deploy.sh` | Mac | Deploy HEAD, or roll back (6e) | `bootstrap A`; `deploy A --base-url URL [--site-url URL] [--insecure]`; `rollback A --base-url URL`; `status A` |
 | `smoke.py` | Mac | Smoke suite (7a); deploy.sh runs it after every deploy | `--base-url URL [--alias A] [--site-url URL] [--insecure]` |
 | `load_probe.py` | Mac | 10 concurrent searches + rate-limit probe, sampling memory and swap (7b) | `--base-url URL --alias A [--concurrency N] [--skip-rate-probe]` |
@@ -67,6 +68,7 @@ Order on a new server:
 | `server/warm_cache.sh` | server, cron | Keep the search index in memory: 45 s after a reboot, then every 10 minutes. Read-only | `[--max-mb N] [--verbose]` |
 | `server/restore_live_test.sh` | server | Restore a live dump into a scratch database | `--dump F --scratch-db restoretest_<x>` |
 | `server/restore_live.sh` | server | Replace the meaning counts in the current database with a live dump, saving the old ones first | `--dump F --confirm-db NAME` |
+| `server/pins.sh` | server | List the pinned meanings in the current database, or make them equal a list, in one transaction | `list`; `apply --count N` (list on stdin) |
 | `compose.server.yml` | server | Compose override that removes `build:` | used by `nameleaf-compose` |
 
 Each script's header has the details, refusals and exit codes.
@@ -79,6 +81,7 @@ Each script's header has the details, refusals and exit codes.
 | `/mnt/data/docker` | Docker `data-root`: volumes (every published database), container state |
 | `/mnt/data/containerd` | containerd's root: images and container snapshots (Engine 29's default image store; Findings E-1) |
 | `/mnt/data/backups/live/` | nightly `live` dumps; `backup.log` beside it |
+| `/mnt/data/backups/ship.*` | an image upload in progress; always removed, or a day later if the connection was lost |
 | `/srv/nameleaf/releases/<sha12>` | one `git archive` per deployed commit |
 | `/srv/nameleaf/repo` | symlink to the current release (backend/scripts for the publish gate, C-6.7) |
 | `/srv/nameleaf/env/.env.production` | secrets, written by hand from `.env.production.example` (dir mode 700) |
@@ -207,7 +210,10 @@ Not run on the server yet:
 - `restore_reference.sh --live carry-from`, needed for the next publish.
   Rehearse it on the Mac first;
 - `restore_live.sh`. `scripts/rehearse_restore_live.sh` passes on the Mac
-  against Postgres 17.
+  against Postgres 17;
+- `pins.sh`. `scripts/rehearse_pins.sh` passes on the Mac against Postgres 17;
+- loading a real image from parts. It works on the Mac's Docker with a small
+  image. If it fails on the server, the whole image is sent instead.
 
 No result recorded in this repo or its notes:
 - that an unchanged service's rebuilt image keeps its ID while the Mac's build

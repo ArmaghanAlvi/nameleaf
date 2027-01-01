@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Safety rules (read first — these override convenience)
 
 1. **Database changes need confirmation.** Never make irreversible changes to the database without first explaining the change and waiting for confirmation. This includes `DROP`, `TRUNCATE`, unscoped `DELETE`/`UPDATE`, `alembic downgrade`, destructive migrations, `pg_restore` into an existing database, `docker compose down -v`, and `docker volume rm`. Long-running maintenance (`VACUUM FULL`, `REINDEX`, large backfills) also needs confirmation. Prefix any potentially long `psql` statement with `SET lock_timeout = '30s';` so a blocked statement fails fast instead of hanging silently.
-2. **Production is unreachable from this machine, by design.** This machine only ever talks to the local Docker database. Never write a non-localhost database URL or production hostname into any file, script default, config, or command. Never ask for production credentials, SSH to a server, or run deploy/publish steps against a server. If a task appears to require production access, stop: that step belongs to the user. **One exception:** when a ticket says so, Claude Code may run read-only HTTPS checks against the public site. SSH, deploys and every server change stay the user's, and the site's URL is never written into scripts or config.
+2. **Production is unreachable from this machine, by design.** This machine only ever talks to the local Docker database. Never write a non-localhost database URL or production hostname into any file, script default, config, or command. Never ask for production credentials, SSH to a server, or run deploy/publish steps against a server. If a task appears to require production access, stop: that step belongs to the user. **One exception:** when a ticket says so, Claude Code may run read-only HTTPS checks against the public site. SSH, deploys and every server change stay the user's, and the site's URL is never written into scripts or config. **Sending pins is the user's action too:** they start `make admin` and press Save. Claude Code never runs `make admin`, `make pins` or `server-ops.sh pins` against a server, and never sets `NAMELEAF_SEND_PINS` outside tests that fake the command.
 3. **Secrets stay unread.** Do not read `backend/.env` or `frontend/.env*.local`; use `backend/.env.example` for variable names. Never print, log, or commit secrets. Every new setting gets a placeholder line in `.env.example`.
 4. **Guardrails mean stop.** If a hook or permission rule blocks a command, do not look for an equivalent command that achieves the same effect. Stop, say what was blocked, and ask.
 5. **Git is the user's.** Never stage, commit, push, pull, merge, rebase, or otherwise write to git history (`git add`, `git commit`, `git rm`, `git mv`, `git push`, …), not even on a task branch, and never discard uncommitted work (`git restore`, `git checkout -- <path>`, `git clean`, `git reset --hard`). Make changes in the working tree only, and keep a running list of the files you changed so the user can commit them. Read-only git commands (`status`, `diff`, `log`, `ls-files`, `check-ignore`) are fine. The guard hook (`.claude/hooks/guard.py`) enforces this.
@@ -28,7 +28,7 @@ The site has been live at https://nameleaf.app since 2026-12-30. `notes/operatio
 `make help` lists them. They are thin wrappers; the logic is in `scripts/` and `deploy/`.
 
 - **Claude Code may run:** `make help`, `dev`, `test`, `check` (tests, then frontend lint and build) and `snapshot [LABEL=name]`.
-- **The user's only:** `make deploy`, `status`, `logs SERVICE=`, `rollback`, `recreate SERVICE=caddy|backend|frontend` and `timing WORDS=a,b [WIDTH= DEPTH=]`. They reach the server or the live site through `scripts/server-ops.sh`, with `SITE_URL`, `ALIAS` and `SSH_KEY` from `local.mk` (repo root, gitignored; template: `local.mk.example`). Never read those values into another file.
+- **The user's only:** `make deploy`, `status`, `logs SERVICE=`, `rollback`, `recreate SERVICE=caddy|backend|frontend`, `timing WORDS=a,b [WIDTH= DEPTH=]`, `pins` and `admin`. They reach the server or the live site through `scripts/server-ops.sh`, with `SITE_URL`, `ALIAS` and `SSH_KEY` from `local.mk` (repo root, gitignored; template: `local.mk.example`). Never read those values into another file.
 
 ### Backend
 
@@ -94,7 +94,7 @@ The guard hook at `.claude/hooks/guard.py` enforces the destructive-command, sec
 
 **The user runs these scripts**, usually through `make`; Claude Code never runs them against a server. `notes/operations.md` covers everyday use; `deploy/README.md` has the script reference, new-server setup and what remains unverified.
 - `server/setup.sh`: hardening and setup, run on the server as root.
-- `images.sh`: build `linux/arm64` images tagged with the git short SHA, then ship them over SSH.
+- `images.sh`: build `linux/arm64` images tagged with the git short SHA, then ship them over SSH. It sends only the image parts the server lacks, checks every part's sha256 there, and falls back to the whole image (about 1.1 GB) if any step fails. `make deploy` ships before CI finishes; nothing is activated until CI is green.
 - `deploy.sh`: bootstrap, deploy, rollback, status.
 - `smoke.py` and `load_probe.py`: 7a and 7b.
 - `vector_parity.sh`: embeds inside an image with `--network none`.
@@ -102,6 +102,7 @@ The guard hook at `.claude/hooks/guard.py` enforces the destructive-command, sec
 - `server/backup_live.sh`: the nightly `live` dump (cron, 03:17 UTC; local and Backblaze B2).
 - `server/restore_live_test.sh`: restores a `live` dump into a scratch database.
 - `server/restore_live.sh`: replaces the `live` tables in the current database with a dump, in one transaction, after saving the old rows. `scripts/rehearse_restore_live.sh` rehearses it, and overlapping picks, in a throwaway Postgres 17 container it creates itself. Not yet run on the server.
+- `server/pins.sh`: lists or replaces the pinned meanings in the current database, in one transaction. It refuses the whole list if any id or md5 doesn't match, and writes only `pinned_rank` and `updated_at`. Called by `make pins` and by the admin page's Save (`app/admin/pin_sync.py`, on only under `make admin`). Hidden meanings and text overrides still need a publish. `scripts/rehearse_pins.sh` rehearses it in a throwaway Postgres 17 container.
 - `server/warm_cache.sh`: keeps the search index in memory (cron, after a reboot and every 10 minutes). Without it, a new search takes over a minute.
 
 Arguments:
@@ -222,7 +223,7 @@ Each rung is a different evidence source (translation link, shared interlingual 
 
 ### Data pipeline (import-once, not request-path)
 
-`app/importers/` and `app/extractors/` load the sense graph from external sources (Kaikki Wiktionary dumps, Open English WordNet / OMW). `app/review/` and `app/review_ui/` (Streamlit apps — `review_app.py`, `sense_admin_app.py`) are manual-review tooling for the imported/curated data, run standalone (`streamlit run app/review_ui/review_app.py`), not part of the API. `app/seed.py` seeds dev data. None of this runs on the request path, and none of it ships in the production image.
+`app/importers/` and `app/extractors/` load the sense graph from external sources (Kaikki Wiktionary dumps, Open English WordNet / OMW). `app/review/` and `app/review_ui/` (Streamlit apps — `review_app.py`, `sense_admin_app.py`) are manual-review tooling for the imported/curated data, run standalone (`streamlit run app/review_ui/review_app.py`), not part of the API. Started that way, `sense_admin_app.py` saves to this Mac only. `app/seed.py` seeds dev data. None of this runs on the request path, and none of it ships in the production image.
 
 ### Byte-identity regression harness — read before touching engine code
 

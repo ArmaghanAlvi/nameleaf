@@ -16,7 +16,7 @@ SHELL := /bin/bash
 
 -include local.mk
 
-SERVER_TARGETS := deploy status logs rollback recreate timing
+SERVER_TARGETS := deploy status logs rollback recreate timing pins admin
 
 .PHONY: help dev test check snapshot $(SERVER_TARGETS)
 
@@ -59,3 +59,9 @@ recreate: ## Recreate one container: SERVICE=caddy|backend|frontend
 
 timing: ## Time live searches: WORDS=a,b [WIDTH=1 DEPTH=1]
 	@bash scripts/server-ops.sh timing
+
+pins: ## Send the Mac's pinned meanings to the live site (asks first)
+	@bash scripts/server-ops.sh pins
+
+admin: ## Open the admin page; saving a pin there sends it live
+	@bash scripts/server-ops.sh admin

@@ -247,7 +247,8 @@ def test_dev_stops_both_servers_and_their_children(r, tmp_path, ctrl_c):
 
 # --- settings ----------------------------------------------------------------------------
 
-@pytest.mark.parametrize("target", ["deploy", "status", "logs", "rollback", "recreate", "timing"])
+@pytest.mark.parametrize("target", ["deploy", "status", "logs", "rollback", "recreate", "timing", "pins",
+                                    "admin"])
 def test_missing_settings_are_a_clear_error(r, target):
     (r.root / "local.mk").unlink()
     out = r.make(target, "SERVICE=backend", "WORDS=a", stdin="y\n")
@@ -287,7 +288,7 @@ def test_deploy_runs_every_step_in_order(r):
     calls = r.calls()
     order = [next(i for i, c in enumerate(calls) if c.startswith(s)) for s in (
         "xgit status --porcelain", "xgit ls-remote", "docker info", "ssh-add -l", "images.sh build",
-        "gh run list", "caffeinate -is deploy/images.sh ship", "caffeinate -is deploy/deploy.sh deploy")]
+        "caffeinate -is deploy/images.sh ship", "gh run list", "caffeinate -is deploy/deploy.sh deploy")]
     assert order == sorted(order), calls
     assert not [c for c in calls if c.startswith(("xgit push", "open", "ssh-add --apple"))]
 
@@ -346,7 +347,7 @@ def test_deploy_stops_on_bad_ci(r, rule, why):
     r.ready()
     out = r.make("deploy")
     assert "Error 2" in out.stderr and why in out.stderr
-    assert steps(r) == [BUILD]
+    assert steps(r) == [BUILD, SHIP]  # uploaded, never activated
 
 
 def test_rerun_skips_the_build_only_for_the_same_commit_and_site(r):
@@ -437,6 +438,211 @@ def test_timing_passes_the_site_and_ca_bundle(r):
     assert r.calls() == [f"python3 scripts/e2_timing.py --base-url {SITE} --words a,b --width 2 --depth 1 "
                          f"[ssl={CA} site={SITE}]"]
     assert "WORDS is required" in r.make("timing").stderr
+
+
+# --- pins ------------------------------------------------------------------------------------------
+
+def pin(sense: int, rank: int, word: str = "brave", md5: str = "ab" * 16) -> str:
+    return f"{sense}\t{rank}\t{md5}\t{word}\tMeaning {sense}.\n"
+
+
+# Stands in for the server's pins.sh: `live` is its database.
+PINS_STUB = """#!/bin/bash
+echo "pins.sh $*" >> "$FAKE_LOG"
+cd "$(dirname "$0")"
+case "$1" in
+    list) cat live ;;
+    apply)
+        cat > applied
+        [ ! -e refuse ] || { echo "ERROR:  in the live database, sense 7 does not exist" >&2; exit 4; }
+        [ -e stuck ] || sed "s/$/\tw\td/" applied > live ;;
+esac
+"""
+
+
+def test_both_sides_read_pins_with_the_same_query():
+    """A different md5 or shortening would make every pin look changed."""
+    ops, server = ((REPO / f).read_text() for f in ("scripts/server-ops.sh", "deploy/server/pins.sh"))
+    query = re.compile(r"SELECT concat_ws.*?ORDER BY o\.sense_id", re.S)
+    mac = query.search(ops)[0].replace("\\\\", "\\")  # as bash reads it
+    assert mac.split() == query.search(server)[0].split()
+
+
+class Pins:
+    def __init__(self, r: Repo, mac: str, live: str, installed: bool = True):
+        self.r = r
+        self.dir = r.root.parent / "srv/repo/deploy/server"
+        self.dir.mkdir(parents=True)
+        r.env["NAMELEAF_SRV"] = str(r.root.parent / "srv")
+        r.key_loaded()
+        r.rule("docker", "name_generator_db psql", stdout=mac)
+        (self.dir / "live").write_text(live)
+        if installed:
+            (self.dir / "pins.sh").write_text(PINS_STUB)
+            (self.dir / "pins.sh").chmod(0o755)
+
+    def applied(self) -> str | None:
+        f = self.dir / "applied"
+        return f.read_text() if f.exists() else None
+
+    def saved(self, sense: object, **env: str) -> subprocess.CompletedProcess[str]:
+        """What the admin page runs."""
+        self.r.write_config()
+        return subprocess.run(["bash", "scripts/server-ops.sh", "pins", "--saved", str(sense)], cwd=self.r.root,
+                              env={**self.r.env, "ALIAS": ALIAS, "SSH_KEY": "~/key", **env},
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+
+
+def wire(*lines: str) -> str:
+    return "".join("\t".join(ln.split("\t")[:3]) + "\n" for ln in lines)
+
+
+def test_pins_adds_changes_and_removes_after_a_preview(r):
+    mac = [pin(1, 1), pin(2, 3, "light"), pin(5, 1, "same")]
+    p = Pins(r, "".join(mac), pin(2, 1, "light") + pin(5, 1, "same") + pin(9, 2, "gone"))
+    out = r.make("pins", stdin="y\n")
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "add     brave (rank 1, sense 1): Meaning 1." in out.stdout
+    assert "change  light (rank 1 -> 3, sense 2): Meaning 2." in out.stdout
+    assert "remove  gone (was rank 2, sense 9): Meaning 9." in out.stdout
+    assert "sense 5" not in out.stdout
+    assert p.applied() == wire(*mac)
+    assert r.calls("pins.sh") == ["pins.sh list", "pins.sh apply --count 3", "pins.sh list"]
+    [read] = [c for c in r.calls("docker") if "psql" in c]
+    assert "default_transaction_read_only=on" in read
+
+
+@pytest.mark.parametrize("answer", ["n\n", "", "\n"])
+def test_pins_sends_nothing_without_a_yes(r, answer):
+    p = Pins(r, pin(1, 1), "")
+    out = r.make("pins", stdin=answer)
+    assert out.returncode == 0 and "Nothing was sent" in out.stdout
+    assert p.applied() is None
+
+
+def test_pins_without_differences_asks_nothing(r):
+    p = Pins(r, pin(1, 1), pin(1, 1))
+    out = r.make("pins", stdin="y\n")
+    assert out.returncode == 0 and "Nothing to send" in out.stdout and "[y/N]" not in out.stdout
+    assert p.applied() is None
+
+
+def test_pins_can_remove_the_last_pin(r):
+    p = Pins(r, "", pin(1, 1))
+    out = r.make("pins", stdin="y\n")
+    assert out.returncode == 0, out.stderr
+    assert p.applied() == "" and "pins.sh apply --count 0" in r.calls()
+
+
+@pytest.mark.parametrize("rule", [{"rc": 1}, {"stdout": "WARNING: something\n"}, {"stdout": "1\t0\tzz\tw\td\n"}])
+def test_pins_stops_if_the_macs_pins_cannot_be_read(r, rule):
+    """A failed read must never look like "no pins"."""
+    r.rule("docker", "name_generator_db psql", **rule)
+    p = Pins(r, "", pin(1, 1))
+    out = r.make("pins", stdin="y\n")
+    assert out.returncode != 0 and "could not" in out.stderr + out.stdout
+    assert p.applied() is None
+
+
+def test_pins_says_deploy_first(r):
+    Pins(r, pin(1, 1), "", installed=False)
+    out = r.make("pins", stdin="y\n")
+    assert out.returncode != 0 and "deploy first" in out.stderr
+
+
+def test_pins_unreachable_server_is_not_called_undeployed(r):
+    p = Pins(r, pin(1, 1), "")
+    r.config["ssh_unreachable"] = True
+    out = r.make("pins", stdin="y\n")
+    assert out.returncode != 0
+    assert "cannot reach" in out.stderr and "deploy first" not in out.stderr
+    assert p.applied() is None
+
+
+@pytest.mark.parametrize("flag,why", [("refuse", "sense 7 does not exist"), ("stuck", "still differ")])
+def test_pins_reports_a_refusal_or_a_failed_read_back(r, flag, why):
+    p = Pins(r, pin(1, 1), "")
+    (p.dir / flag).touch()
+    out = r.make("pins", stdin="y\n")
+    assert out.returncode != 0 and why in out.stderr
+    assert "Done" not in out.stdout
+
+
+@pytest.mark.parametrize("mac,live", [(pin(1, 1), ""), (pin(1, 2), pin(1, 1)), ("", pin(1, 1))],
+                         ids=["pinned", "changed", "unpinned"])
+def test_saved_pin_is_sent_without_asking_when_it_is_the_only_difference(r, mac, live):
+    p = Pins(r, mac + pin(5, 1), live + pin(5, 1))
+    out = p.saved(1)
+    assert out.returncode == 0, out.stderr
+    assert "[y/N]" not in out.stdout
+    assert p.applied() == wire(*(mac + pin(5, 1)).splitlines())
+
+
+def test_saved_pin_already_live_sends_nothing(r):
+    p = Pins(r, pin(1, 1), pin(1, 1))
+    assert p.saved(1).returncode == 0
+    assert p.applied() is None
+
+
+def test_saved_pin_with_other_differences_waits_for_the_same_ones_to_be_confirmed(r):
+    p = Pins(r, pin(1, 1) + pin(2, 1, "light"), "")
+    out = p.saved(1)
+    assert out.returncode == 10 and p.applied() is None
+    assert "sense 1" in out.stdout and "sense 2" in out.stdout
+    seen = re.search(r"^fingerprint ([0-9a-f]{64})$", out.stdout, re.M)[1]
+    assert p.saved(3).returncode == 10  # a saved id that isn't among them changes nothing
+
+    (p.dir / "live").write_text(pin(9, 4, "new"))  # the differences change meanwhile
+    out = p.saved(1, PINS_CONFIRMED=seen)
+    assert out.returncode == 10 and p.applied() is None and "sense 9" in out.stdout
+    seen = re.search(r"^fingerprint ([0-9a-f]{64})$", out.stdout, re.M)[1]
+    assert p.saved(1, PINS_CONFIRMED=seen).returncode == 0
+    assert p.applied() == wire(pin(1, 1), pin(2, 1))
+
+
+def test_saved_pin_never_waits_for_a_passphrase_or_docker(r):
+    r.rule("ssh-add", "^-l", stdout="The agent has no identities.\n", rc=1)
+    r.rule("ssh-add", "^--apple-use-keychain", rc=1)
+    p = Pins(r, pin(1, 1), "")
+    out = p.saved(1)
+    assert out.returncode == 11 and "passphrase" in out.stderr
+    assert r.calls("ssh", "open") == []
+
+
+@pytest.mark.parametrize("sense", ["", "x", "1; id", "-1", "0", "1 2"])
+def test_saved_takes_only_a_sense_id(r, sense):
+    p = Pins(r, pin(1, 1), "")
+    assert p.saved(sense).returncode == 2
+    assert r.calls() == []
+
+
+# --- admin -----------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("key_ok", [True, False])
+def test_admin_opens_the_page_on_this_mac_only_with_sending_on(r, key_ok):
+    r.stub(r.bin / "docker")
+    r.stub(r.root / "backend/.venv/bin/streamlit",
+           'echo "page send=$NAMELEAF_SEND_PINS alias=$ALIAS key=$SSH_KEY in=${PWD##*/}" >> "$FAKE_LOG"')
+    if not key_ok:
+        r.rule("ssh-add", rc=1)
+    r.rule("ssh-keygen", stdout="256 SHA256:abc me (ED25519)\n")
+    out = r.make("admin")
+    assert out.returncode == 0, out.stderr
+    assert r.calls("streamlit") == [
+        "streamlit run app/review_ui/sense_admin_app.py --server.address 127.0.0.1 [ssl= site=]"]
+    assert r.calls("page") == [f"page send=1 alias={ALIAS} key={r.root.parent}/key in=backend"]
+    assert ("won't be sent" in out.stderr) is not key_ok
+    docker = [c.split(" [")[0] for c in r.calls("docker")]
+    assert "docker compose -f docker-compose.yml up -d db" in docker
+    assert r.calls("ssh") == []
+
+
+def test_only_make_admin_turns_sending_on():
+    """NAMELEAF_SEND_PINS=1 is set in one place, the script Claude can't run."""
+    hits = [p.name for p in (*SCRIPTS, REPO / "Makefile", *(REPO / "deploy").rglob("*.sh"),
+                             *(REPO / "backend/app").rglob("*.py"))
+            if re.search(r"^[^#]*export.*NAMELEAF_SEND_PINS=1", p.read_text(), re.M)]
+    assert hits == ["server-ops.sh"]
 
 
 # --- e2_timing.py ---------------------------------------------------------------------------------

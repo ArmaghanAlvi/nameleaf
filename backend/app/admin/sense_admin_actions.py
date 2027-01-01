@@ -32,6 +32,21 @@ def get_or_create_override(
     return override
 
 
+def saved_overrides(
+    db: Session,
+    *,
+    sense_ids: list[int],
+) -> dict[int, SenseAdminOverride]:
+    """What is stored for these meanings, by sense id. Meanings nobody has
+    changed have no entry."""
+    rows = db.scalars(
+        select(SenseAdminOverride).where(
+            SenseAdminOverride.sense_id.in_(sense_ids)
+        )
+    )
+    return {row.sense_id: row for row in rows}
+
+
 def update_sense_admin_override(
     db: Session,
     *,

@@ -10,12 +10,25 @@
 #   deploy     the full redeploy of main, safe to re-run after a failure:
 #              refuse a dirty tree; ask, then push main if needed; Docker; SSH
 #              key; build (skipped when both images for this commit and
-#              SITE_URL already exist); wait for CI; ship; deploy.sh deploy.
+#              SITE_URL already exist); ship, which changes nothing on the
+#              running site; wait for CI; deploy.sh deploy, which checks CI
+#              again. If CI fails, a later deploy clears the unused images.
 #   status     deploy.sh status
 #   logs       last 200 lines of SERVICE (default backend), then follow
 #   rollback   ask, then deploy.sh rollback
 #   recreate   recreate SERVICE (caddy, backend or frontend)
 #   timing     time searches for WORDS at WIDTH x DEPTH (scripts/e2_timing.py)
+#   pins       make the live site's pinned meanings equal the Mac's: show the
+#              differences, ask, send, read back (deploy/server/pins.sh).
+#              No redeploy needed.
+#   pins --saved ID
+#              what the admin page runs after a pin is saved. Never asks. Sends
+#              at once only if sense ID is the sole difference; otherwise sends
+#              nothing, prints the differences and "fingerprint <sha256>", and
+#              exits 10. PINS_CONFIRMED=<sha256> sends them all, if they are
+#              still the same ones. Exit 11: the SSH key needs its passphrase.
+#   admin      the admin page on 127.0.0.1, with sending turned on
+#              (NAMELEAF_SEND_PINS=1). Opened any other way, it sends nothing.
 #
 # Exit codes (deploy, rollback): deploy.sh's own code, unchanged. 1 and 3
 # only ever come from deploy.sh; every failure before it exits 2.
@@ -54,12 +67,17 @@ need_server() {
     [[ -f "$SSH_KEY" ]] || die "SSH_KEY: no such file: $SSH_KEY"
 }
 
-# Every SSH call uses BatchMode, so the key must be in ssh-agent first.
-load_key() {
+key_is_loaded() {
     local fingerprint loaded
     fingerprint=$(ssh-keygen -lf "$SSH_KEY" | awk '{ print $2 }') || die "could not read the key $SSH_KEY"
     loaded=$(ssh-add -l 2>/dev/null) || true
     case "$loaded" in *"$fingerprint"*) return 0 ;; esac
+    return 1
+}
+
+# Every SSH call uses BatchMode, so the key must be in ssh-agent first.
+load_key() {
+    if key_is_loaded; then return 0; fi
     note "loading the SSH key"
     ssh-add --apple-use-keychain "$SSH_KEY" || die "could not load the SSH key"
 }
@@ -144,10 +162,10 @@ cmd_deploy() {
     else
         deploy/images.sh build --site-url "$SITE_URL" || die "the image build failed: nothing was deployed"
     fi
-    wait_for_ci "$sha"
-    [[ "$(git rev-parse HEAD)" == "$sha" ]] || die "HEAD moved while building: re-run make deploy"
     caffeinate -is deploy/images.sh ship --alias "$ALIAS" --tag "$tag" \
         || die "shipping failed: nothing was activated. Re-run make deploy"
+    wait_for_ci "$sha"
+    [[ "$(git rev-parse HEAD)" == "$sha" ]] || die "HEAD moved meanwhile: nothing was activated. Re-run make deploy"
     caffeinate -is deploy/deploy.sh deploy "$ALIAS" --base-url "$SITE_URL" --site-url "$SITE_URL" || rc=$?
     explain "$rc"
     exit "$rc"
@@ -200,7 +218,128 @@ cmd_timing() {
         --width "${WIDTH:-1}" --depth "${DEPTH:-1}"
 }
 
+# --- pinned meanings ----------------------------------------------------------------
+
+# Keep the md5 and the shortening identical to deploy/server/pins.sh.
+MAC_PINS_SQL="SELECT concat_ws(E'\\t', o.sense_id, o.pinned_rank,
+                 md5(l.lemma || E'\\x1f' || s.definition),
+                 regexp_replace(l.lemma, '\\s+', ' ', 'g'),
+                 left(regexp_replace(s.definition, '\\s+', ' ', 'g'), 90))
+  FROM sense_admin_overrides o
+  JOIN senses s ON s.id = o.sense_id
+  JOIN lexemes l ON l.id = s.lexeme_id
+ WHERE o.pinned_rank IS NOT NULL
+ ORDER BY o.sense_id"
+
+mac_pins() {  # read-only
+    docker exec -e PGOPTIONS='-c default_transaction_read_only=on -c lock_timeout=30s' name_generator_db \
+        psql -X -q -v ON_ERROR_STOP=1 -U postgres -d name_generator -tA -c "$MAC_PINS_SQL" < /dev/null
+}
+
+live_pins() {
+    remote "$ALIAS" "$PINS_SH" list < /dev/null
+}
+
+check_pins() {  # whose list
+    local line re=$'^[1-9][0-9]{0,8}\t[1-9][0-9]{0,3}\t[0-9a-f]{32}\t'
+    [[ -n "$2" ]] || return 0
+    while IFS= read -r line; do
+        [[ "$line" =~ $re ]] || die "$1 pins could not be read (unexpected line: $line): nothing was sent"
+    done <<< "$2"
+}
+
+wire() {  # list -> the three columns pins.sh takes
+    [[ -z "$1" ]] || printf '%s\n' "$1" | cut -f1-3
+}
+
+# compare_pins MAC LIVE -> one line per difference, by sense id:
+# id, add|change|remove, live rank, Mac rank, Mac md5, live md5, word, definition
+compare_pins() {
+    awk -F '\t' -v OFS='\t' '
+        $1 == "" { next }
+        side == "live" { rank[$1] = $2; sum[$1] = $3; text[$1] = $4 OFS $5; next }
+        { seen[$1] = 1 }
+        !($1 in rank) { print $1, "add", "-", $2, $3, "-", $4, $5; next }
+        rank[$1] != $2 || sum[$1] != $3 { print $1, "change", rank[$1], $2, $3, sum[$1], $4, $5 }
+        END { for (id in rank) if (!(id in seen)) print id, "remove", rank[id], "-", "-", sum[id], text[id] }
+    ' side=live <(printf '%s\n' "$2") side=mac <(printf '%s\n' "$1") | sort -n
+}
+
+show_differences() {
+    echo "The live site's pins differ from this Mac's:"
+    printf '%s\n' "$1" | awk -F '\t' '{
+        rank = $2 == "add" ? "rank " $4 : $2 == "remove" ? "was rank " $3 : "rank " $3 " -> " $4
+        printf "  %-7s %s (%s, sense %s): %s\n", $2, $7, rank, $1, $8 }'
+}
+
+cmd_pins() {
+    local saved="" mac live changes fingerprint count rc=0
+    if [[ $# -gt 0 ]]; then
+        [[ $# -eq 2 && "$1" == "--saved" && "$2" =~ ^[1-9][0-9]{0,8}$ ]] || die "usage: server-ops.sh pins [--saved SENSE_ID]"
+        saved="$2"
+    fi
+    need_server
+    PINS_SH="$SRV/repo/deploy/server/pins.sh"
+    if [[ -n "$saved" ]]; then
+        # No terminal and no password window: fail instead of waiting.
+        export SSH_ASKPASS_REQUIRE=never
+        key_is_loaded || ssh-add --apple-use-keychain "$SSH_KEY" < /dev/null > /dev/null 2>&1 || {
+            echo "ERROR: the SSH key needs its passphrase" >&2
+            exit 11
+        }
+    else
+        ensure_docker || die "Docker is not available"
+        load_key
+    fi
+
+    mac=$(mac_pins) || die "could not read this Mac's pins (is the local database running?): nothing was sent"
+    check_pins "this Mac's" "$mac"
+    check_reachable "$ALIAS" < /dev/null
+    remote "$ALIAS" test -x "$PINS_SH" < /dev/null || rc=$?
+    case "$rc" in
+        0) ;;
+        1) die "the server doesn't have pins.sh yet: deploy first (make deploy)" ;;
+        *) die "the connection to the server failed: nothing was sent" ;;
+    esac
+    live=$(live_pins) || die "could not read the live pins: nothing was sent"
+    check_pins "the live" "$live"
+
+    changes=$(compare_pins "$mac" "$live")
+    if [[ -z "$changes" ]]; then
+        echo "The live site already has this Mac's pins. Nothing to send."
+        return 0
+    fi
+    fingerprint=$(printf '%s\n' "$changes" | shasum -a 256 | cut -d ' ' -f1)
+    show_differences "$changes"
+    if [[ -z "$saved" ]]; then
+        confirm "Send these to the live site?" || { echo "Nothing was sent."; return 0; }
+    elif [[ "$(printf '%s\n' "$changes" | cut -f1)" != "$saved" && "${PINS_CONFIRMED:-}" != "$fingerprint" ]]; then
+        echo "fingerprint $fingerprint"
+        exit 10
+    fi
+
+    count=0
+    [[ -z "$mac" ]] || count=$(printf '%s\n' "$mac" | wc -l | tr -d ' ')
+    wire "$mac" | remote "$ALIAS" "$PINS_SH" apply --count "$count" || die "sending the pins failed: see the error above"
+    live=$(live_pins) || die "the pins were sent, but could not be read back: run make pins to check"
+    [[ "$(wire "$live")" == "$(wire "$mac")" ]] \
+        || die "the pins were sent, but the live site's still differ: run make pins again"
+    echo "Done: the live site has this Mac's pins ($count). Reload the site to see them."
+}
+
+cmd_admin() {
+    need_server
+    ensure_docker || die "Docker is not available"
+    start_database || die "the local database did not start"
+    (load_key) || echo "WARNING: the page will open, but saved pins won't be sent until the SSH key is loaded (make status)" >&2
+    export ALIAS SSH_KEY NAMELEAF_SEND_PINS=1
+    unset SITE_URL
+    cd backend
+    exec .venv/bin/streamlit run app/review_ui/sense_admin_app.py --server.address 127.0.0.1
+}
+
 case "${1:-}" in
-    deploy|status|logs|rollback|recreate|timing) "cmd_$1" ;;
-    *) die "usage: server-ops.sh deploy|status|logs|rollback|recreate|timing" ;;
+    pins) shift; cmd_pins "$@" ;;
+    deploy|status|logs|rollback|recreate|timing|admin) "cmd_$1" ;;
+    *) die "usage: server-ops.sh deploy|status|logs|rollback|recreate|timing|pins|admin" ;;
 esac

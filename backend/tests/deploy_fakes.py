@@ -63,7 +63,7 @@ def _flag(name: str) -> Path:
 
 def _rules(name: str, args: list[str]) -> int:
     """Rule keys: cmd, match (regex on the joined args), stdout, rc, and the
-    side effects consume_stdin, touch (write the file named after this
+    side effects consume_stdin, save_stdin (write it to this path), touch (write the file named after this
     option), set_flag / if_flag / unless_flag (state flags for multi-step
     flows), write {path: text}, create_launcher (make another fake exist on
     PATH, e.g. docker after its apt install), require_files (rc 1 unless they
@@ -78,6 +78,8 @@ def _rules(name: str, args: list[str]) -> int:
             continue
         if rule.get("consume_stdin"):
             sys.stdin.buffer.read()
+        if rule.get("save_stdin"):
+            Path(rule["save_stdin"]).write_bytes(sys.stdin.buffer.read())
         missing = [p for p in rule.get("require_files", []) if not Path(p).exists()]
         if missing:
             print(f"fake {name}: required files missing: {missing}", file=sys.stderr)
@@ -119,7 +121,12 @@ def fake_ssh(args: list[str]) -> int:
     import subprocess
     # The "server" keeps its own docker state, apart from the Mac's.
     env = dict(os.environ, FAKE_STATE=str(Path(os.environ["FAKE_STATE"]) / "remote"), FAKE_REMOTE="1")
-    return subprocess.call(["bash", "-c", " ".join(rest)], env=env)
+    command = ["bash", "-c", " ".join(rest)]
+    if rest[:2] == ["tar", "-xf"]:  # image parts: keep a copy of what was sent
+        data = sys.stdin.buffer.read()
+        Path(os.environ["FAKE_STATE"], "sent.tar").write_bytes(data)
+        return subprocess.run(command, env=env, input=data).returncode
+    return subprocess.call(command, env=env)
 
 
 # --- git --------------------------------------------------------------------------
@@ -191,9 +198,52 @@ def _fingerprint(image: dict) -> str:
 def _render(fmt: str, ref: str, image: dict) -> str:
     if "RootFS.Layers" in fmt:
         return _fingerprint(image)
+    if ".Created" in fmt:
+        return image.get("created", "2026-01-01T00:00:00Z")
     if "org.nameleaf.site_url" in fmt:
         return image.get("site_url", "<no value>")
     return image["id"]
+
+
+def part(text: str) -> tuple[str, bytes]:
+    """An image part: "name:bytes" -> (sha256, that many bytes)."""
+    import hashlib
+    name, _, size = text.rpartition(":")
+    data = (name.encode() * (int(size) // len(name) + 1))[:int(size)]
+    return hashlib.sha256(data).hexdigest(), data
+
+
+def _saved_image(ref: str, image: dict) -> bytes:
+    """What `docker save` writes: the parts by digest, and the index files."""
+    import io
+    import tarfile
+    parts = dict(part(p) for p in image.get("parts", [f"{image['id']}:100"]))
+    files = {f"blobs/sha256/{digest}": data for digest, data in parts.items()}
+    if image.get("damaged"):  # the engine hands out a part with wrong bytes
+        name = next(iter(files))
+        files[name] = b"!" + files[name][1:]
+    files["index.json"] = json.dumps({"ref": ref, "image": image}).encode()
+    files["manifest.json"] = json.dumps(sorted(parts)).encode()
+    files["oci-layout"] = b"{}"
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as tar:
+        for name, data in files.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return buf.getvalue()
+
+
+def _loaded_image(data: bytes) -> dict:
+    """The {ref: image} in an archive, or {} unless every part is there."""
+    import io
+    import tarfile
+    with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+        names = set(tar.getnames())
+        if any(f"blobs/sha256/{d}" not in names for d in json.load(tar.extractfile("manifest.json"))):
+            return {}
+        index = json.load(tar.extractfile("index.json"))
+    return {index["ref"]: index["image"]}
 
 
 def _env_tag(args: list[str]) -> str:
@@ -320,16 +370,23 @@ def fake_docker(args: list[str]) -> int:
             print(c["id"])
         return 0
     if args[:1] == ["load"]:
-        sys.stdin.buffer.read()
+        data = sys.stdin.buffer.read()
         n = _load("loads", 0)
-        adds = _config().get("load_adds", [])
-        images.update(adds[n] if n < len(adds) else {})
         _save("loads", n + 1)
+        if n in _config().get("failed_loads", []):
+            return 1
+        adds = _config().get("load_adds", [])
+        added = adds[n] if n < len(adds) else _loaded_image(data)
+        if not added:
+            print("fake docker load: incomplete archive", file=sys.stderr)
+            return 1
+        images.update(added)
+        _save("removed", [ref for ref in _load("removed", []) if ref not in added])
         _save("images", images)
         print("Loaded image")
         return 0
     if args[:1] == ["save"]:
-        sys.stdout.buffer.write(b"fake-image-tarball")
+        sys.stdout.buffer.write(_saved_image(args[1], images[args[1]]))
         return 0
     if args[:1] == ["build"]:
         tag = args[args.index("-t") + 1]

@@ -12,7 +12,11 @@ import pandas as pd
 import streamlit as st
 from sqlalchemy import func, select
 
-from app.admin.sense_admin_actions import update_sense_admin_override
+from app.admin.pin_sync import SyncResult, sending_enabled, sync_pins
+from app.admin.sense_admin_actions import (
+    saved_overrides,
+    update_sense_admin_override,
+)
 from app.db.session import SessionLocal
 from app.models.generated_name import Language
 from app.models.semantic import Lexeme, Sense, SenseEmbedding
@@ -78,8 +82,57 @@ def popular_senses(limit: int = 50) -> pd.DataFrame:
     )
 
 
+def send_pin(sense_id: int, confirmed: str | None = None) -> None:
+    """Send, and keep the outcome for the rerun that follows."""
+    key = f"sync-{sense_id}"
+    # Streamlit abandons this run if the page is used meanwhile. What is then
+    # left on screen must not claim success.
+    st.session_state[key] = SyncResult(
+        "failed",
+        "The send was not confirmed, because the page was used while it ran. "
+        "Try again checks first.",
+    )
+    with st.spinner("Sending to the live site (up to 90 seconds)..."):
+        st.session_state[key] = sync_pins(sense_id, confirmed=confirmed)
+
+
+def show_sync_result(sense_id: int) -> None:
+    result = st.session_state.get(f"sync-{sense_id}")
+    if result is None:
+        return
+
+    if result.status == "live":
+        st.success("Live")
+        return
+
+    st.warning("Saved on this Mac, but not live")
+    if result.status == "confirm":
+        st.write("Other pins differ too, so nothing was sent:")
+        # Dictionary text, so shown as it is (st.code), not as Markdown.
+        st.code(result.message, language=None)
+        if st.button("Send all", key=f"send-all-{sense_id}"):
+            send_pin(sense_id, confirmed=result.fingerprint)
+            st.rerun()
+    else:
+        st.code(result.message, language=None)
+        if st.button("Try again", key=f"retry-{sense_id}"):
+            send_pin(sense_id)
+            st.rerun()
+
+
 def main() -> None:
     st.title("Sense Admin")
+
+    if sending_enabled():
+        st.info(
+            "Pin changes go to the live site when you save. "
+            "Other changes stay on this Mac until the next publish."
+        )
+    else:
+        st.info(
+            "Everything you save stays on this Mac, because this page wasn't "
+            "started with `make admin`."
+        )
 
     st.markdown(
         """
@@ -123,10 +176,16 @@ hide bad senses, pin preferred senses, edit display text, and inspect embedding 
                 include_hidden=include_hidden,
                 limit=100,
             )
+            saved = saved_overrides(
+                db,
+                sense_ids=[option.senseId for option in options],
+            )
 
         st.caption(f"Found {len(options)} meanings.")
 
         for option in options:
+            override = saved.get(option.senseId)
+
             with st.container(border=True):
                 st.subheader(
                     f"{option.word} · {option.partOfSpeech} · sense {option.senseId}"
@@ -169,21 +228,21 @@ hide bad senses, pin preferred senses, edit display text, and inspect embedding 
                 with edit_cols[2]:
                     label_override = st.text_input(
                         "Label override",
-                        value="",
+                        value=(override.label_override or "") if override else "",
                         key=f"label-{option.senseId}",
                     )
 
                 with edit_cols[3]:
                     definition_override = st.text_area(
                         "Definition override",
-                        value="",
+                        value=(override.definition_override or "") if override else "",
                         key=f"definition-{option.senseId}",
                     )
 
                 with edit_cols[4]:
                     notes = st.text_area(
                         "Notes",
-                        value="",
+                        value=(override.notes or "") if override else "",
                         key=f"notes-{option.senseId}",
                     )
 
@@ -191,23 +250,37 @@ hide bad senses, pin preferred senses, edit display text, and inspect embedding 
                     "Save override",
                     key=f"save-{option.senseId}",
                 ):
+                    new_rank = pinned_rank if pinned_rank > 0 else None
                     with SessionLocal() as db:
+                        # Read now, not when the page was drawn.
+                        before = saved_overrides(
+                            db, sense_ids=[option.senseId]
+                        ).get(option.senseId)
+                        pin_changed = new_rank != (
+                            before.pinned_rank if before else None
+                        )
                         update_sense_admin_override(
                             db,
                             sense_id=option.senseId,
                             is_hidden=is_hidden,
-                            pinned_rank=(
-                                pinned_rank
-                                if pinned_rank > 0
-                                else None
-                            ),
+                            pinned_rank=new_rank,
                             label_override=label_override,
                             definition_override=definition_override,
                             notes=notes,
                         )
 
-                    st.success("Saved.")
+                    if pin_changed and sending_enabled():
+                        send_pin(option.senseId)
+                    else:
+                        # An earlier "Live" isn't about what was saved now.
+                        sync_key = f"sync-{option.senseId}"
+                        last = st.session_state.get(sync_key)
+                        if last is not None and last.status == "live":
+                            del st.session_state[sync_key]
+                        st.toast("Saved on this Mac.")
                     st.rerun()
+
+                show_sync_result(option.senseId)
 
     st.header("Sample senses")
     st.dataframe(popular_senses(), use_container_width=True)

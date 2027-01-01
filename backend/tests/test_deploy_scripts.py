@@ -1,6 +1,6 @@
 """
 E1: the server and deploy scripts in deploy/ (images.sh, deploy.sh,
-vector_parity.sh, server/{setup,release,compose,backup_live,restore_live_test,restore_live}.sh).
+vector_parity.sh, server/{setup,release,compose,backup_live,restore_live_test,restore_live,pins}.sh).
 
 Nothing here reaches a network, a server, Docker or a database. Every
 external binary is a fake (tests/deploy_fakes.py) first on PATH; the fake
@@ -25,6 +25,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -125,7 +126,8 @@ def test_expected_files_exist():
     for rel in ("lib.sh", "images.sh", "deploy.sh", "vector_parity.sh", "smoke.py",
                 "load_probe.py", "compose.server.yml", "README.md",
                 "server/lib.sh", "server/setup.sh", "server/release.sh", "server/compose.sh",
-                "server/backup_live.sh", "server/restore_live_test.sh", "server/restore_live.sh"):
+                "server/backup_live.sh", "server/restore_live_test.sh", "server/restore_live.sh",
+                "server/pins.sh"):
         assert (DEPLOY / rel).is_file(), rel
 
 
@@ -668,6 +670,202 @@ def test_ship_refuses_a_different_image_under_the_same_tag(h):
     assert r.returncode == 2
     assert "--replace-tag" in r.stderr
     assert not any(c.startswith("docker save") for c in h.calls())
+
+
+# Sending only the missing parts. Sizes in bytes: 3 MB shared, 0.2 MB new.
+SHARED, OLD_PART, NEW_PART = "layer:3000000", "old:150000", "new:200000"
+NEW_REF, OLD_REF, OLDER_REF = f"nameleaf-backend:{TAG_A}", "nameleaf-backend:0123456789ab", "nameleaf-backend:ba9876543210"
+WHOLE = "sending the whole image instead"
+
+
+def parts_setup(h: Harness, free_kb: int | str = 50_000_000, **config) -> dict:
+    """The server has an older backend that shares one part with the new one,
+    and already has the new frontend."""
+    local_images(h)
+    h.config["images"][NEW_REF]["parts"] = [SHARED, NEW_PART]
+    h.config["remote_images"] = {
+        OLDER_REF: {"id": "sha256:older", "fingerprint": "FP-00", "created": "2026-01-01T00:00:00Z"},
+        OLD_REF: {"id": "sha256:old", "fingerprint": "FP-B0", "created": "2026-02-01T00:00:00Z",
+                  "parts": [SHARED, OLD_PART]},
+        f"nameleaf-frontend:{TAG_A}": {"id": "sha256:srv-f1", "fingerprint": "FP-F1"}}
+    h.config.update(config)
+    h.rule("df", stdout=f"Filesystem 1024-blocks Used Available Capacity Mounted\n/dev/x 9 9 {free_kb} 1% /\n")
+    if not shutil.which("sha256sum", path="/usr/bin:/bin"):  # macOS keeps it in /sbin
+        tool = h.bin / "sha256sum"
+        tool.write_text('#!/bin/sh\nexec shasum -a 256 "$@"\n')
+        tool.chmod(0o755)
+    for name in ("backups", "mac-tmp"):
+        (h.tmp / name).mkdir()
+    return {"NAMELEAF_BACKUP_ROOT": str(h.tmp / "backups"), "TMPDIR": str(h.tmp / "mac-tmp")}
+
+
+def ship_backend(h: Harness, env: dict, *args: str):
+    r = h.run(DEPLOY / "images.sh", "ship", "--alias", ALIAS, *args, extra_env=env)
+    # Whatever happened, no temp folder stays behind on either side.
+    assert [p.name for d in ("backups", "mac-tmp") for p in (h.tmp / d).iterdir()] == []
+    return r
+
+
+def sent_files(h: Harness) -> list[str]:
+    with tarfile.open(h.state / "sent.tar") as tar:
+        return sorted(tar.getnames())
+
+
+def test_ship_sends_only_the_parts_the_server_lacks(h):
+    env = parts_setup(h)
+    r = ship_backend(h, env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    new = deploy_fakes.part(NEW_PART)[0]
+    assert sent_files(h) == sorted([f"blobs/sha256/{new}", "index.json", "manifest.json", "oci-layout", "parts.txt"])
+    assert f"{NEW_REF}: sent 0.2 MB of 3.2 MB" in r.stdout
+    assert "loaded and verified" in r.stdout and WHOLE not in r.stdout
+    assert f"docker save {OLD_REF}" in h.calls()  # the newest, not the first listed
+    assert h.remote_state("images")[NEW_REF]["fingerprint"] == "FP-B1"
+
+
+@pytest.mark.parametrize("config,why", [
+    ({"failed_loads": [0]}, "could not load the parts"),
+    ({"load_adds": [{NEW_REF: {"id": "sha256:w", "fingerprint": "WRONG"}}]}, "does not match the local one"),
+    ({"free_kb": 1_000_000}, "less than 4 GB free on this Mac"),
+    ({"free_kb": "-"}, "less than 4 GB free on this Mac"),
+])
+def test_ship_falls_back_to_the_whole_image(h, config, why):
+    env = parts_setup(h, **config)
+    r = ship_backend(h, env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert why in r.stdout and WHOLE in r.stdout
+    assert h.remote_state("images")[NEW_REF]["fingerprint"] == "FP-B1"
+
+
+def test_ship_falls_back_when_the_server_is_short_of_space(h):
+    env = parts_setup(h)
+    low = "Filesystem 1024-blocks Used Available Capacity Mounted\n/dev/x 9 9 1000 1% /\n"
+    h.config["rules"].insert(0, {"cmd": "df", "match": "backups", "stdout": low})
+    r = ship_backend(h, env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "not enough free space" in r.stderr and WHOLE in r.stdout
+
+
+def test_ship_never_loads_a_damaged_part(h):
+    env = parts_setup(h)
+    h.config["remote_images"][OLD_REF]["damaged"] = True  # the server's own copy of the shared part
+    r = ship_backend(h, env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert f"part {deploy_fakes.part(SHARED)[0]} is damaged" in r.stderr and WHOLE in r.stdout
+    assert sum(c == "docker load" for c in h.calls()) == 1  # only the whole image
+
+
+def test_ship_leaves_no_wrong_image_under_the_tag(h):
+    """The parts load as the wrong image, then the whole upload fails too."""
+    env = parts_setup(h, failed_loads=[1], load_adds=[{NEW_REF: {"id": "sha256:w", "fingerprint": "WRONG"}}])
+    r = ship_backend(h, env)
+    assert r.returncode != 0
+    assert f"docker image rm {NEW_REF}" in h.calls()
+    assert NEW_REF not in h.remote_state("images")
+
+
+def test_ship_replace_tag_uses_parts_and_keeps_the_old_image_on_failure(h):
+    env = parts_setup(h, failed_loads=[0, 1])
+    h.config["remote_images"][NEW_REF] = {"id": "sha256:x", "fingerprint": "OTHER", "parts": [SHARED]}
+    r = ship_backend(h, env, "--replace-tag")
+    assert r.returncode != 0
+    assert not any(c.startswith("docker image rm") for c in h.calls())
+    h.config["failed_loads"] = []
+    r = ship_backend(h, env, "--replace-tag")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "sent 0.2 MB of 3.2 MB" in r.stdout
+
+
+def test_ship_clears_day_old_leftovers_and_nothing_else(h):
+    env = parts_setup(h)
+    old, keep = h.tmp / "backups" / "ship.Abc123", h.tmp / "backups" / "live"
+    for d in (old, keep):
+        d.mkdir()
+        os.utime(d, (0, 0))
+    r = h.run(DEPLOY / "images.sh", "ship", "--alias", ALIAS, extra_env=env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not old.exists() and keep.is_dir()
+
+
+# --- pins.sh -----------------------------------------------------------------------------------
+# What it does to real tables is rehearsed by scripts/rehearse_pins.sh.
+
+MD5 = "0123456789abcdef" * 2
+GOOD_PINS = f"12\t1\t{MD5}\n345\t2\t{MD5}\n"
+
+
+def run_pins(h: Harness, *args: str, stdin: str = "", rules: tuple = (), **rule):
+    env = backup_setup(h)
+    h.config["rules"] = [*rules, {"cmd": "docker", "match": "^exec ", "save_stdin": str(h.tmp / "sql"), **rule},
+                         *h.config["rules"]]
+    return h.run(SERVER / "pins.sh", *args, extra_env=env, stdin=stdin)
+
+
+def pin_sql(h: Harness) -> str | None:
+    return (h.tmp / "sql").read_text() if (h.tmp / "sql").exists() else None
+
+
+def test_pins_list_is_read_only(h):
+    r = run_pins(h, "list", stdout=f"12\t1\t{MD5}\tbrave\tBold.\n")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout == f"12\t1\t{MD5}\tbrave\tBold.\n"
+    [call] = [c for c in h.calls() if c.startswith("docker exec")]
+    assert "default_transaction_read_only=on" in call and f"-U pguser_secret_value -d {CURRENT_DB}" in call
+    assert not re.search(r"\b(insert|update|create)\b", pin_sql(h), re.I)
+    assert not any(c.startswith("flock") for c in h.calls())
+
+
+def test_pins_apply_is_one_locked_transaction_on_two_columns(h):
+    r = run_pins(h, "apply", "--count", "2", stdin=GOOD_PINS)
+    assert r.returncode == 0, r.stderr
+    sql = pin_sql(h)
+    assert sql.startswith("BEGIN;") and sql.rstrip().endswith("COMMIT;")
+    assert f"(12, 1, '{MD5}'), (345, 2, '{MD5}')" in sql
+    assert sql.index("RAISE EXCEPTION") < sql.index("UPDATE sense_admin_overrides")
+    assert not re.search(r"is_hidden|label_override|definition_override|notes|\blive\.|DELETE|TRUNCATE", sql)
+    calls = h.calls()
+    lock = next(i for i, c in enumerate(calls) if c.startswith("flock"))
+    write = next(i for i, c in enumerate(calls) if c.startswith("docker exec"))
+    assert lock < write and "lock_timeout=30s" in calls[write]
+
+
+@pytest.mark.parametrize("stdin,count,why", [
+    (GOOD_PINS, "3", "expected 3 pins but received 2"),         # cut off on the way
+    ("", "1", "expected 1 pins but received 0"),
+    (GOOD_PINS, "0", "expected 0 pins"),
+    (GOOD_PINS[:-5], "2", "line 2 of the pin list is malformed"),
+    (f"12\t0\t{MD5}\n", "1", "malformed"),
+    (f"12\t10000\t{MD5}\n", "1", "malformed"),
+    (f"12\t1\t{MD5}'); DROP TABLE senses; --\n", "1", "malformed"),
+    (f"x\t1\t{MD5}\n", "1", "malformed"),
+    (f"12\t1\t{MD5}\textra\n", "1", "malformed"),
+    (f"\n12\t1\t{MD5}\n", "1", "malformed"),
+    (f"12\t1\t{MD5}\n12\t2\t{MD5}\n", "2", "twice"),
+])
+def test_pins_apply_refuses_a_bad_list_before_touching_docker(h, stdin, count, why):
+    r = run_pins(h, "apply", "--count", count, stdin=stdin)
+    assert r.returncode == 2 and why in r.stderr
+    assert not any(c.startswith("docker") for c in h.calls())
+
+
+@pytest.mark.parametrize("args", [[], ["list", "x"], ["apply"], ["apply", "--count"], ["apply", "--count", "x"],
+                                  ["apply", "--count", "01"], ["remove"]])
+def test_pins_usage_errors(h, args):
+    r = run_pins(h, *args)
+    assert r.returncode == 2
+    assert not any(c.startswith("docker") for c in h.calls())
+
+
+def test_pins_apply_refuses_while_the_publish_lock_is_held(h):
+    r = run_pins(h, "apply", "--count", "2", stdin=GOOD_PINS, rules=({"cmd": "flock", "match": "", "rc": 1},))
+    assert r.returncode == 2 and "publish" in r.stderr and "nothing was changed" in r.stderr
+    assert not any(c.startswith("docker") for c in h.calls())
+
+
+def test_pins_apply_reports_a_database_refusal(h):
+    r = run_pins(h, "apply", "--count", "2", stdin=GOOD_PINS, rc=3)
+    assert r.returncode == 4 and "nothing was changed" in r.stderr
+    assert "the live pins are now" not in r.stdout
 
 
 # --- vector_parity.sh --------------------------------------------------------------------------
