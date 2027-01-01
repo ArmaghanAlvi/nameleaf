@@ -67,7 +67,20 @@ def test_caddy_excludes_its_error_logger_globally():
     assert re.search(r"\bexclude\b[^\n]*\bhttp\.log\.error\b", m.group(1))
 
 
-def test_caddy_site_block_has_no_log_directive():
+def test_caddy_site_blocks_have_no_log_directive():
     text = _strip_comments(CADDYFILE.read_text())
-    site = text[text.index("{$SITE_ADDRESS}"):]
-    assert not re.search(r"^\s*log\b", site, re.M)
+    main = text.index("\n{$SITE_ADDRESS} {")
+    www = text.index("\n{$WWW_ADDRESS} {")
+    assert main < www, "the www block must come after the main one"
+    for name, block in (("main", text[main:www]), ("www", text[www:])):
+        assert not re.search(r"^\s*log\b", block, re.M), name
+
+
+def test_www_block_only_redirects():
+    text = _strip_comments(CADDYFILE.read_text())
+    block = text[text.index("\n{$WWW_ADDRESS} {"):]
+    assert [ln.strip() for ln in block.strip().splitlines()] == [
+        "{$WWW_ADDRESS} {",
+        "redir https://{$SITE_ADDRESS}{uri} permanent",
+        "}",
+    ]

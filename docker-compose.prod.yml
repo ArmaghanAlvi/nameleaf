@@ -50,8 +50,8 @@ services:
     deploy:
       resources:
         limits:
-          # C-5.12: HNSW 5.87 GiB + shared_buffers exceed 6g.
-          memory: ${DB_MEMORY_LIMIT:-8g}
+          # C-5.12: HNSW 5.87 GiB + shared_buffers exceed 6g. The server runs 9g.
+          memory: ${DB_MEMORY_LIMIT:-9g}
     # NO `ports:` entry. Postgres is reachable only from the backend over the
     # internal `data` network. (Docker-published ports bypass ufw.)
 
@@ -82,6 +82,10 @@ services:
       # APP_ENV=production (app/config.py).
       EMBEDDING_DEVICE: cpu
       TORCH_NUM_THREADS: "2"
+      # In-memory cache of finished searches (app/result_cache.py). Off unless
+      # the env file turns it on.
+      RESULT_CACHE_ENABLED: ${RESULT_CACHE_ENABLED:-0}
+      RESULT_CACHE_MAX_MB: ${RESULT_CACHE_MAX_MB:-64}
       # ROOT_LLM_API_KEY is deliberately never passed through.
     depends_on:
       db:
@@ -125,6 +129,8 @@ services:
       - "443:443/udp"
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+      # The default must stay: Caddy rejects the whole Caddyfile if it's empty.
+      WWW_ADDRESS: ${WWW_ADDRESS:-www.localhost}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

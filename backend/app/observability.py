@@ -24,7 +24,7 @@ def scrub_event(event: dict[str, Any], hint: dict[str, Any] | None = None) -> di
 # Normal "the server is busy" replies (search_admission.py), not faults. One
 # burst of searches would send many and use up the free monthly allowance.
 # search_timeout is still reported: a search that hits it needs a look.
-_EXPECTED_CODES = {"search_queue_full", "search_queue_timeout"}
+_EXPECTED_CODES = {"search_queue_full", "search_queue_timeout", "large_search_busy"}
 
 
 def before_send(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any] | None:

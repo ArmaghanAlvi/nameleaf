@@ -14,6 +14,7 @@ from app.api.routes import (
 from app.config import Settings, settings
 from app.middleware.rate_limit import RateLimitMiddleware, RateRule
 from app.observability import init_sentry
+from app.result_cache import ResultCache
 from app.search_admission import SearchPolicy
 
 # "uvicorn.error" rather than __name__: uvicorn configures its own loggers,
@@ -120,8 +121,11 @@ def _search_posture(cfg: Settings) -> str:
                  f"{cfg.search_queue_wait_seconds:g}s "
                  f"timeout={cfg.search_timeout_seconds:g}s"
                  if cfg.search_admission_on else "off")
+    result_cache = (f"max_mb={cfg.result_cache_max_mb}"
+                    if cfg.result_cache_enabled else "off")
     return (f"search_limits=[{limits}] search_admission=[{admission}] "
-            f"ranking_stats_write={cfg.ranking_stats_write_on}")
+            f"ranking_stats_write={cfg.ranking_stats_write_on} "
+            f"result_cache=[{result_cache}]")
 
 
 def create_app(cfg: Settings = settings) -> FastAPI:
@@ -147,6 +151,13 @@ def create_app(cfg: Settings = settings) -> FastAPI:
                 logger.warning(
                     "search admission is on while the query-time LLM "
                     "trickle is live: a timed-out search may still commit")
+        if cfg.result_cache_enabled:
+            from app.services.root_llm import query_time_live
+
+            if query_time_live():
+                logger.warning(
+                    "the result cache is on while the query-time LLM trickle "
+                    "is live: new roots won't reach already cached searches")
         stop_retry = threading.Event()
         if cfg.prewarm_on_startup:
             if not _prewarm():
@@ -171,6 +182,7 @@ def create_app(cfg: Settings = settings) -> FastAPI:
     )
     app.state.settings = cfg
     app.state.search_policy = SearchPolicy.from_settings(cfg)
+    app.state.result_cache = ResultCache.from_settings(cfg)
 
     app.add_middleware(
         CORSMiddleware,

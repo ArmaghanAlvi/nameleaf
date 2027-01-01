@@ -1,12 +1,13 @@
 from collections.abc import Callable
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 from typing import Literal, cast
 
 from app.db.session import get_db
 from app.models.generated_name import Language
+from app.result_cache import ResultCache, get_result_cache, result_key
 from app.search_admission import SearchPolicy, get_search_policy, resolve_policy
 from app.schemas.explore_v2 import (
     ExpandedSenseResponse,
@@ -264,10 +265,11 @@ def explore_v2(
     request: ExploreV2Request,
     db: Session = Depends(get_db),
     policy: SearchPolicy = Depends(get_search_policy),
-) -> ExploreV2Response:
-    """Order (B5, C2): validate limits -> [cache seam] -> admission -> record
-    (only if RANKING_STATS_WRITE) -> search -> attach name cards. See
-    app/search_admission.py."""
+    cache: ResultCache | None = Depends(get_result_cache),
+) -> ExploreV2Response | Response:
+    """Order (B5, C2): validate limits -> result cache (if enabled) ->
+    admission -> record (only if RANKING_STATS_WRITE) -> search -> attach name
+    cards. See app/search_admission.py and app/result_cache.py."""
     # Called directly as a function (the eval harnesses do), FastAPI injects
     # nothing and `policy` is still its Depends marker.
     policy = resolve_policy(policy)
@@ -275,9 +277,11 @@ def explore_v2(
     # 422 BEFORE anything writes: record_sense_selection runs later.
     policy.check_limits(width, request.depth)
 
-    # --- SEAM: the future result-cache lookup goes here -------------------
-    # (notes/post_launch/RESULT_CACHE_PLAN.md): after validation, before
-    # admission, so a hit never waits for or occupies a slot. Not built.
+    # After validation, before admission, so a hit never waits for or occupies
+    # a slot. isinstance, not `is not None`: called directly (the eval
+    # harnesses), `cache` is its Depends marker, and those calls must search.
+    if isinstance(cache, ResultCache):
+        return _cached_search(cache, policy, db, request, width)
 
     if policy.admission is None:
         # Local default: exactly the pre-B5 path, in the request's session.
@@ -287,6 +291,49 @@ def explore_v2(
         large=policy.is_large(width, request.depth),
         work=lambda session, commit: _run_search(
             session, request, commit, record=policy.stats_write),
+    )
+
+
+def _cached_search(
+    cache: ResultCache,
+    policy: SearchPolicy,
+    db: Session,
+    request: ExploreV2Request,
+    width: int,
+) -> Response:
+    admission = policy.admission
+
+    def search(lead: Callable[[Callable[[], bytes]], bytes]) -> bytes:
+        def work(session: Session,
+                 commit: Callable[[], None] | None = None) -> bytes:
+            # Serialized and saved on the search thread, so the result is kept
+            # even if this request has already returned a 504.
+            return lead(lambda: _run_search(
+                session, request, commit, record=policy.stats_write,
+            ).model_dump_json().encode())
+
+        if admission is None:
+            return work(db)
+        return admission.run(
+            request_db=db,
+            large=policy.is_large(width, request.depth),
+            work=work,
+        )
+
+    body, hit = cache.serve(
+        result_key(request), search,
+        wait_timeout=admission.timeout_seconds if admission else None)
+    if hit and policy.stats_write:
+        # No search of our own ran, so _run_search recorded nothing for this
+        # request. Same module-global call, so the harness patch covers it.
+        for sense_id in request.selectedSenseIds:
+            record_sense_selection(
+                db, sense_id=sense_id, query_text=request.queryText)
+        db.commit()
+    return Response(
+        content=body,
+        media_type="application/json",
+        headers={"X-Result-Cache": "hit" if hit else "miss"},
     )
 
 

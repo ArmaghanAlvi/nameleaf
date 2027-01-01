@@ -8,7 +8,7 @@ import { LEGAL_LAST_UPDATED } from "@/lib/legal";
 export const metadata: Metadata = pageMetadata({
   title: "Privacy",
   description:
-    "How NameLeaf handles your searches: no accounts, cookies or tracking; searches aren't saved and IP addresses aren't logged.",
+    "How NameLeaf handles your searches: no accounts, cookies or tracking; searches aren't linked to you or saved to disk, and IP addresses aren't logged.",
   path: "/privacy",
 });
 
@@ -50,7 +50,10 @@ export default function PrivacyPage() {
         <h2 className={h2}>The short version</h2>
         <ul className={ul}>
           <li>No accounts, no cookies, no ads, no analytics or tracking.</li>
-          <li>Your searches aren&apos;t saved, and the server doesn&apos;t log IP addresses.</li>
+          <li>
+            Your searches aren&apos;t linked to you or saved to disk, and the server
+            doesn&apos;t log IP addresses.
+          </li>
           <li>Your browser only talks to nameleaf.app.</li>
         </ul>
 
@@ -60,6 +63,12 @@ export default function PrivacyPage() {
           which uses them to build your results. They aren&apos;t saved to the database,
           aren&apos;t written to the server&apos;s logs, and aren&apos;t sent to any AI service or
           other company.
+        </p>
+        <p className={p}>
+          To answer repeat searches faster, the server keeps recent results in its
+          memory. They&apos;re stored by meaning and search settings, without the word
+          you typed, your IP address or anything else about you. They&apos;re never
+          written to disk, and they&apos;re cleared whenever the server restarts.
         </p>
         <p className={p}>
           NameLeaf&apos;s code can record which meanings people pick, to order the meaning

@@ -14,12 +14,16 @@
 # 2.11.4 rejects those option names, so add them only with the upgrade.
 # SITE_ADDRESS: "localhost" on the Mac (Caddy's internal CA), the real domain
 # on the server (automatic Let's Encrypt).
+# WWW_ADDRESS: the www name, which only redirects to SITE_ADDRESS. Its default
+# (www.localhost) is in docker-compose.prod.yml and has to be: with an empty
+# value 2.11.4 rejects this whole file. On the server, point the www DNS
+# record here before setting the real name, or its certificate can't be issued.
 
 # Global options. Must stay the first block; the timeouts above go in here
 # when Caddy is upgraded.
 #
-# No request logging at all (D-2.2 L1). There is no `log` directive in the
-# site block, so there is no access log. Caddy's default error logger,
+# No request logging at all (D-2.2 L1). There is no `log` directive in
+# either site block, so there is no access log. Caddy's default error logger,
 # http.log.error, would still record the request (client IP and the URI,
 # including the typed word) whenever Caddy returns a 5xx, so it is excluded
 # from the default logger. Upstream-error detail now comes from the backend's
@@ -49,4 +53,8 @@
 	handle {
 		reverse_proxy frontend:3000
 	}
+}
+
+{$WWW_ADDRESS} {
+	redir https://{$SITE_ADDRESS}{uri} permanent
 }

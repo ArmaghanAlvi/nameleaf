@@ -101,3 +101,18 @@ def test_server_override_removes_build_and_nothing_else():
     override = yaml.load(SERVER_OVERRIDE.read_text(), Loader=_ComposeLoader)
     assert override == {"services": {"backend": {"build": "!reset"},
                                      "frontend": {"build": "!reset"}}}
+
+
+# --- Ticket B: www redirect, result cache --------------------------------------
+
+def test_caddy_always_gets_a_www_address():
+    # With an empty WWW_ADDRESS, Caddy 2.11.4 rejects the whole Caddyfile, so
+    # the default must cover unset AND empty (`:-`, not `-`).
+    env = _services()["caddy"]["environment"]
+    assert env["WWW_ADDRESS"] == "${WWW_ADDRESS:-www.localhost}"
+
+
+def test_backend_gets_the_result_cache_settings_and_they_default_to_off():
+    env = _services()["backend"]["environment"]
+    assert env["RESULT_CACHE_ENABLED"] == "${RESULT_CACHE_ENABLED:-0}"
+    assert env["RESULT_CACHE_MAX_MB"] == "${RESULT_CACHE_MAX_MB:-64}"

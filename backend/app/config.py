@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     locally, off in production; an explicit value wins. Search results never
     read statistics (cache plan Part A), so this only affects the dropdown.
 
+    RESULT_CACHE_ENABLED / RESULT_CACHE_MAX_MB (post-launch, Ticket B): the
+    in-memory cache of finished searches (app/result_cache.py). OFF
+    everywhere, production included, until set; MAX_MB is a hard limit on
+    stored bytes.
+
     Leave optional flags UNSET rather than empty in env files: an empty
     string is not a valid boolean.
     """
@@ -93,6 +98,10 @@ class Settings(BaseSettings):
 
     # None = derive from app_env: on locally, off in production.
     ranking_stats_write: bool | None = None
+
+    # Deliberately not derived from app_env: off in production too.
+    result_cache_enabled: bool = False
+    result_cache_max_mb: int = Field(default=64, ge=1)
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",

@@ -1,9 +1,9 @@
 """Search limits and admission control for POST /explore-v2 (publishing B5).
 
-ORDER IN THE ROUTE: validate limits (422) -> [future result-cache seam] ->
-admission (503) -> record the sense selection (only if RANKING_STATS_WRITE;
-the policy carries it as `stats_write`) -> search -> attach name cards ->
-commit. Everything here is OFF locally (settings unset): the route then
+ORDER IN THE ROUTE: validate limits (422) -> result cache, if enabled
+(app/result_cache.py; a hit takes no slot) -> admission (503) -> record the
+sense selection (only if RANKING_STATS_WRITE; the policy carries it as
+`stats_write`) -> search -> attach name cards -> commit. Everything here is OFF locally (settings unset): the route then
 calls the search inline in the request's session, exactly as before B5.
 
 WHY THREADS, NOT ASYNC: the route is a sync `def`, so Starlette runs it in
@@ -61,6 +61,18 @@ def search_error(status: int, code: str, message: str,
         detail["retryAfter"] = retry_after
         headers = {"Retry-After": str(retry_after)}
     return HTTPException(status_code=status, detail=detail, headers=headers)
+
+
+class SearchTimeout(HTTPException):
+    """The 504. Its own type because it alone doesn't mean the search ended:
+    the search keeps running, which the result cache needs to know."""
+
+    def __init__(self, timeout_seconds: float) -> None:
+        super().__init__(status_code=504, detail={
+            "code": "search_timeout",
+            "message": f"This search took longer than {timeout_seconds / 60:g} "
+                       "minutes. Try a smaller breadth or depth.",
+        })
 
 
 @dataclass(eq=False)
@@ -255,11 +267,7 @@ class _SearchJob:
         with self._lock:
             if self._state == _RUNNING:
                 self._state = _ABANDONED
-                minutes = timeout_seconds / 60
-                raise search_error(
-                    504, "search_timeout",
-                    f"This search took longer than {minutes:g} minutes. "
-                    "Try a smaller breadth or depth.")
+                raise SearchTimeout(timeout_seconds)
         self._done.wait()
         return self._outcome()
 

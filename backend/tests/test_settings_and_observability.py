@@ -54,14 +54,15 @@ def test_sentry_reports_leave_out_visitor_ip_addresses(monkeypatch):
 
 
 def test_sentry_skips_busy_replies_but_keeps_real_errors():
-    from app.search_admission import search_error
+    from app.search_admission import SearchTimeout, search_error
 
     def send(error):
         return before_send({"message": "x"}, {"exc_info": (type(error), error, None)})
 
     assert send(search_error(503, "search_queue_full", "busy", 30)) is None
     assert send(search_error(503, "search_queue_timeout", "busy", 30)) is None
-    assert send(search_error(504, "search_timeout", "too slow")) is not None
+    assert send(search_error(503, "large_search_busy", "busy", 120)) is None
+    assert send(SearchTimeout(300)) is not None
     assert send(RuntimeError("database down")) is not None
     assert before_send({"message": "x"}, {}) is not None
 
@@ -105,3 +106,10 @@ def test_ranking_stats_write_explicit_override_wins():
     assert _cfg(app_env="production",
                 ranking_stats_write=True).ranking_stats_write_on
     assert not _cfg(ranking_stats_write=False).ranking_stats_write_on
+
+
+def test_result_cache_is_off_everywhere_by_default():
+    for env in ("local", "production"):
+        cfg = _cfg(app_env=env)
+        assert cfg.result_cache_enabled is False
+        assert cfg.result_cache_max_mb == 64

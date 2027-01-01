@@ -118,7 +118,9 @@ def test_compose_defaults_match_template():
     root = Path(__file__).resolve().parents[2]
     compose = (root / "docker-compose.prod.yml").read_text()
     template = (root / ".env.production.example").read_text()
-    expected = {"DB_MEMORY_LIMIT": "8g", "POSTGRES_DB": "postgres"}
+    expected = {"DB_MEMORY_LIMIT": "9g", "POSTGRES_DB": "postgres",
+                "WWW_ADDRESS": "www.localhost",
+                "RESULT_CACHE_ENABLED": "0", "RESULT_CACHE_MAX_MB": "64"}
     for var, value in expected.items():
         defaults = re.findall(r"\$\{" + var + r":-([^}]*)\}", compose)
         assert defaults == [value], (var, defaults)
