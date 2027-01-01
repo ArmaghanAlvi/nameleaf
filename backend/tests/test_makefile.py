@@ -36,7 +36,7 @@ SHA, OLD = "a" * 12 + "0" * 28, "b" * 40
 TAG = SHA[:12]
 CA = "/etc/ssl/cert.pem"
 FAKES = ("ssh", "docker", "gh", "git", "ssh-add", "ssh-keygen", "caffeinate", "open", "python3", "npm",
-         "uname", "nameleaf-compose")
+         "uname", "nameleaf-compose", "netstat")
 
 pytestmark = pytest.mark.skipif(shutil.which("make") is None, reason="make not installed")
 
@@ -629,12 +629,47 @@ def test_admin_opens_the_page_on_this_mac_only_with_sending_on(r, key_ok):
     out = r.make("admin")
     assert out.returncode == 0, out.stderr
     assert r.calls("streamlit") == [
-        "streamlit run app/review_ui/sense_admin_app.py --server.address 127.0.0.1 [ssl= site=]"]
+        "streamlit run app/review_ui/sense_admin_app.py --server.address 127.0.0.1 --server.port 8501 "
+        "[ssl= site=]"]
     assert r.calls("page") == [f"page send=1 alias={ALIAS} key={r.root.parent}/key in=backend"]
     assert ("won't be sent" in out.stderr) is not key_ok
     docker = [c.split(" [")[0] for c in r.calls("docker")]
     assert "docker compose -f docker-compose.yml up -d db" in docker
     assert r.calls("ssh") == []
+
+
+def netstat_line(local: str, state: str = "LISTEN") -> str:
+    return f"tcp4       0      0  {local}         *.*                    {state}     \n"
+
+
+@pytest.mark.parametrize("local", ["127.0.0.1.8501", "*.8501", "::1.8501", "192.0.2.7.8501"])
+def test_admin_stops_if_the_port_is_taken_on_any_address(r, local):
+    r.key_loaded()
+    r.stub(r.root / "backend/.venv/bin/streamlit")
+    r.rule("netstat", stdout=netstat_line("*.3000") + netstat_line(local))
+    out = r.make("admin")
+    assert out.returncode != 0
+    assert "port 8501 is already in use" in out.stderr and f"  {local}\n" in out.stderr
+    assert "lsof -nP -iTCP:8501 -sTCP:LISTEN" in out.stderr and "kill <the PID" in out.stderr
+    assert [c.split()[0] for c in r.calls()] == ["netstat"]  # nothing started, nothing stopped
+
+
+def test_admin_ignores_other_ports_and_closed_connections(r):
+    r.key_loaded()
+    r.stub(r.bin / "docker")
+    r.stub(r.root / "backend/.venv/bin/streamlit")
+    r.rule("netstat", stdout=netstat_line("*.18501") + netstat_line("127.0.0.1.85010")
+           + netstat_line("127.0.0.1.8501", "TIME_WAIT"))
+    out = r.make("admin")
+    assert out.returncode == 0, out.stderr
+    assert len(r.calls("streamlit")) == 1
+
+
+def test_admin_stops_if_the_port_cannot_be_checked(r):
+    r.rule("netstat", rc=1)
+    out = r.make("admin")
+    assert out.returncode != 0 and "could not check" in out.stderr
+    assert r.calls("docker") == []
 
 
 def test_only_make_admin_turns_sending_on():

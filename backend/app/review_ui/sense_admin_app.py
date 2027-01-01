@@ -151,7 +151,7 @@ hide bad senses, pin preferred senses, edit display text, and inspect embedding 
         pd.DataFrame(
             [{"metric": key, "count": value} for key, value in counts.items()]
         ),
-        use_container_width=True,
+        width="stretch",
     )
 
     st.header("Lookup a word")
@@ -283,7 +283,7 @@ hide bad senses, pin preferred senses, edit display text, and inspect embedding 
                 show_sync_result(option.senseId)
 
     st.header("Sample senses")
-    st.dataframe(popular_senses(), use_container_width=True)
+    st.dataframe(popular_senses(), width="stretch")
 
 
 if __name__ == "__main__":

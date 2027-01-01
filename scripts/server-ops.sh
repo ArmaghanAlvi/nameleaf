@@ -27,8 +27,9 @@
 #              nothing, prints the differences and "fingerprint <sha256>", and
 #              exits 10. PINS_CONFIRMED=<sha256> sends them all, if they are
 #              still the same ones. Exit 11: the SSH key needs its passphrase.
-#   admin      the admin page on 127.0.0.1, with sending turned on
+#   admin      the admin page on 127.0.0.1:8501, with sending turned on
 #              (NAMELEAF_SEND_PINS=1). Opened any other way, it sends nothing.
+#              Stops if anything already listens on that port, on any address.
 #
 # Exit codes (deploy, rollback): deploy.sh's own code, unchanged. 1 and 3
 # only ever come from deploy.sh; every failure before it exits 2.
@@ -327,15 +328,32 @@ cmd_pins() {
     echo "Done: the live site has this Mac's pins ($count). Reload the site to see them."
 }
 
+ADMIN_PORT=8501
+
+# netstat, unlike lsof without sudo, also lists other users' programs.
+refuse_busy_port() {
+    local listening
+    listening=$(netstat -anp tcp) || die "could not check whether port $ADMIN_PORT is free"
+    listening=$(printf '%s\n' "$listening" | awk -v port="$ADMIN_PORT" \
+        '$6 == "LISTEN" && $4 ~ ("[.]" port "$") { print "  " $4 }')
+    [[ -n "$listening" ]] || return 0
+    die "port $ADMIN_PORT is already in use, probably by an admin page that is still open:
+$listening
+Find it:  lsof -nP -iTCP:$ADMIN_PORT -sTCP:LISTEN
+Stop it:  press Ctrl-C in its terminal, or run: kill <the PID that lsof shows>
+Then run make admin again. Nothing was started or stopped."
+}
+
 cmd_admin() {
     need_server
+    refuse_busy_port
     ensure_docker || die "Docker is not available"
     start_database || die "the local database did not start"
     (load_key) || echo "WARNING: the page will open, but saved pins won't be sent until the SSH key is loaded (make status)" >&2
     export ALIAS SSH_KEY NAMELEAF_SEND_PINS=1
     unset SITE_URL
     cd backend
-    exec .venv/bin/streamlit run app/review_ui/sense_admin_app.py --server.address 127.0.0.1
+    exec .venv/bin/streamlit run app/review_ui/sense_admin_app.py --server.address 127.0.0.1 --server.port "$ADMIN_PORT"
 }
 
 case "${1:-}" in
