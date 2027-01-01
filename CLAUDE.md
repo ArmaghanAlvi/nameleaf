@@ -100,7 +100,8 @@ The guard hook at `.claude/hooks/guard.py` enforces the destructive-command, sec
 - `vector_parity.sh`: embeds inside an image with `--network none`.
 - `server/release.sh`: `deploy.sh`'s server half (activate, rollback, prune, status). It never recreates an existing `db` or `caddy`.
 - `server/backup_live.sh`: the nightly `live` dump (cron, 03:17 UTC; local and Backblaze B2).
-- `server/restore_live_test.sh`: restores a `live` dump into a scratch database. There is no procedure for restoring into the real one; it must be written and rehearsed before usage statistics are turned on.
+- `server/restore_live_test.sh`: restores a `live` dump into a scratch database.
+- `server/restore_live.sh`: replaces the `live` tables in the current database with a dump, in one transaction, after saving the old rows. `scripts/rehearse_restore_live.sh` rehearses it, and overlapping picks, in a throwaway Postgres 17 container it creates itself. Not yet run on the server.
 - `server/warm_cache.sh`: keeps the search index in memory (cron, after a reboot and every 10 minutes). Without it, a new search takes over a minute.
 
 Arguments:
@@ -124,9 +125,13 @@ C5 ran it end to end on the Mac. A restored copy has master's data (counts and d
 
 ### Configuration
 
-All settings live in `app/config.py` (`Settings`, pydantic-settings, loaded from the environment and `backend/.env`). `APP_ENV` (`local` by default, or `production`) derives the security defaults: production turns API docs off, ignores `includeHidden`, enables rate limiting, turns on search limits and admission control, stops usage-statistics writes, and fences the query-time LLM (unless `ALLOW_QUERY_TIME_LLM_IN_PRODUCTION=1`). Each can be overridden explicitly (`EXPOSE_API_DOCS`, `ALLOW_INCLUDE_HIDDEN`, `RATE_LIMIT_ENABLED`, `SEARCH_LIMITS_ENABLED`, `SEARCH_ADMISSION_ENABLED`, `RANKING_STATS_WRITE`).
+All settings live in `app/config.py` (`Settings`, pydantic-settings, loaded from the environment and `backend/.env`). `APP_ENV` (`local` by default, or `production`) derives the security defaults: production turns API docs off, ignores `includeHidden`, enables rate limiting, turns on search limits and admission control, leaves usage-statistics writes off, and fences the query-time LLM (unless `ALLOW_QUERY_TIME_LLM_IN_PRODUCTION=1`). Each can be overridden explicitly (`EXPOSE_API_DOCS`, `ALLOW_INCLUDE_HIDDEN`, `RATE_LIMIT_ENABLED`, `SEARCH_LIMITS_ENABLED`, `SEARCH_ADMISSION_ENABLED`, `RANKING_STATS_WRITE`).
 
-`RANKING_STATS_WRITE` (C2): on locally, off in production. When off, `POST /explore-v2` records nothing to the usage-statistics tables; it is the only writer of them. The route passes the switch to `_run_search` as an explicit `record=` argument, and the record call stays on the module-global `record_sense_selection`, so the eval harness's no-op patch still intercepts it.
+`RANKING_STATS_WRITE` (C2): on locally, off in production unless the env file sets it to 1. `POST /explore-v2` is the only writer of the usage-statistics tables.
+- The route counts a pick in `_count_pick`, once, after a successful response (cached, admitted or direct), in its own short session. A failed count is logged by error type only and never fails the search. Failed and timed-out searches, ids not in `senses`, and requests with `X-NameLeaf-No-Count: 1` (our own test scripts) aren't counted. Only `selectedSenseIds[0]` counts.
+- One visitor's repeat picks of a meaning count once per `RANKING_STATS_REPEAT_HOURS` (default 24; 0 counts every search): `app/pick_dedupe.py`, in memory, keyed hashes only, an IPv6 /64 is one visitor. Above 24 hours the privacy page is wrong.
+- Only totals are stored (`sense_selection_stats`). Nothing writes `sense_selection_events` any more, because it held the typed word.
+- Direct calls to the route count nothing (`http` is `None`). The call stays on the module-global `record_sense_selection`, which the eval harnesses also patch to a no-op (`harness_patch_check.py`).
 
 Exception: `ROOT_LLM_*` stay in `services/root_llm.py`, because the harness fence depends on that module's globals.
 
@@ -138,7 +143,7 @@ The app is built by `create_app(settings)` in `app/main.py`; tests build product
 - Normal searches queue FIFO, up to `SEARCH_QUEUE_SIZE=4` waiting for up to `SEARCH_QUEUE_WAIT_SECONDS=30`. A second large search gets an immediate 503; there is no large-search queue.
 - `SEARCH_TIMEOUT_SECONDS=300` is measured from admission, so queue time counts.
 
-Order in `POST /explore-v2`: validate limits (422) → result cache, if enabled → admission (503) → record the sense selection (if `RANKING_STATS_WRITE`) → search → attach name cards → commit. Since C2 the search no longer reads statistics, so the record/search order no longer affects results; it is kept as is.
+Order in `POST /explore-v2`: validate limits (422) → result cache, if enabled → admission (503) → search → attach name cards → commit → count the pick (if `RANKING_STATS_WRITE`). No statistics lock is held while searching.
 
 Keep-the-slot: the engine can't be cancelled, so a timed-out search returns 504 but keeps running. Its slot (and large permit) is released by the search thread when it finishes, never by the request. An admitted search runs in its own session, bound to the request session's engine (so test overrides apply), and an abandoned search rolls back instead of committing. That guarantee needs the query-time LLM fenced, as it is in production, because the trickle commits mid-search; `create_app` warns if admission is on while the trickle is live.
 
@@ -185,7 +190,7 @@ Large columns the publish build slims (C4): `lexemes.raw_entry` and `senses.raw_
 
 ### Tables written by live traffic
 
-Ordinary searches write `live.sense_selection_stats` / `live.sense_selection_events` (when `RANKING_STATS_WRITE` is on); `live.word_search_stats` / `live.word_search_events` have writers and readers in `services/word_search_stats.py` but no callers. These tables form the "live" data zone that publishing never replaces (Stage 2).
+Ordinary searches write `live.sense_selection_stats` (when `RANKING_STATS_WRITE` is on). Nothing writes `live.sense_selection_events`; the table stays because dropping it needs a migration. `live.word_search_stats` / `live.word_search_events` have writers and readers in `services/word_search_stats.py` but no callers. These tables form the "live" data zone that publishing never replaces (Stage 2).
 
 **Rule: usage statistics shape the sense dropdown only; search results never read them** (C2, cache plan Part A). The dropdown (`services/sense_lookup.py` → `dropdown_ranker.py`) orders meanings by selection count. The results path (`vector_sense_search`, `sense_reranker`, the expansion and root-selection modules, green cards) must not reference the statistics tables; `tests/test_results_never_read_statistics.py` enforces this by grep. One harness input still reads statistics: `capture_engine_reference.py`'s `most_used_sense_id` picks each probe word's root sense from them, so pass `--reuse-from` to pin root ids whenever comparing captures across databases.
 
@@ -227,7 +232,7 @@ This project's standing convention (see `notes/CLEANUP_AND_TWEAKS_ROADMAP.MD` ap
 - `capture_parallel_reference.py` / `root_selection_diff.py` are the equivalent gates for the **parallel multilingual path** (`diff_reference.py` never exercises it, since `capture_api_current.py` issues English-only requests).
 - `phase_timing.py` measures where search time goes; `http_concurrency.py` measures throughput against a running server (start that server with `ROOT_LLM_QUERY_TIME=0`).
 - These are run after any change touching `multi_hop_expansion.py`, `parallel_expansion.py`, `root_selection.py`, `vector_scope.py`, `sense_reranker.py`, `dropdown_ranker.py`, `embedding_provider.py`, etc. — a 0-diff result is the bar, not a nice-to-have.
-- `capture_api_current.py` has a side effect (writes `SenseSelectionStat`) that `capture_engine_reference.py` does not — re-baseline references before comparing if ordinary API usage happened in between.
+- `capture_api_current.py` no longer writes `SenseSelectionStat`: direct calls to the route count nothing. Ordinary local searches still do, and `most_used_sense_id` reads those counts, so pin root ids with `--reuse-from` if any happened between captures.
 - The established-names invariant is 106,398 rows; a change that alters it is a finding, not a side effect.
 - The usage-statistics fingerprint, recorded before and after every gate run, is `count(*) | sum(selection_count) | max(last_selected_at)` over `live.sense_selection_stats`. `scripts/eval/db_preflight.py` prints it, read-only and without docker, through the model, so it follows the table.
 
@@ -291,7 +296,7 @@ The plan was `notes/PUBLISHING_ROADMAP.md` (Stages 0–7), sequenced into Manual
 - The server is an Oracle A1: 2 CPUs, 12 GB memory, a 150 GB data volume, and `DB_MEMORY_LIMIT=9g`.
 - Postgres schema `public` holds reference data and is replaced wholesale on each publish. Schema `live` holds live-traffic data (and later accounts) and is never touched by publishing.
 - The app connects as a least-privilege role: read-only on `public`, writes only to `live`.
-- Production defaults: `ROOT_LLM_QUERY_TIME=0`, ranking-stats writes off, API docs off, `includeHidden` ignored, one uvicorn worker with an explicit thread count, rate limits on expensive endpoints.
+- Production defaults: `ROOT_LLM_QUERY_TIME=0`, ranking-stats writes off until the env file turns them on (and off during every publish), API docs off, `includeHidden` ignored, one uvicorn worker with an explicit thread count, rate limits on expensive endpoints.
 - Search behaviour (Findings B-4.1–B-4.4): every search from 0×0 to 3×3 is allowed; width × depth ≥ 4 is "large", at most one at a time. Target on the server: normal searches within 30 s COLD median, large ones within the 300 s timeout without blocking a normal one. Measured there: a new 1×1 takes about 20–35 s, a 3×3 about 1.5–4 minutes (97–222 s). Limits are `SEARCH_*` settings, so tightening them is a configuration change.
 - No monetization at launch. Ads and user accounts may come later, so don't design anything that blocks them.
 

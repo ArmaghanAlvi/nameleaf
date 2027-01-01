@@ -1,10 +1,11 @@
 """Search limits and admission control for POST /explore-v2 (publishing B5).
 
 ORDER IN THE ROUTE: validate limits (422) -> result cache, if enabled
-(app/result_cache.py; a hit takes no slot) -> admission (503) -> record the
-sense selection (only if RANKING_STATS_WRITE; the policy carries it as
-`stats_write`) -> search -> attach name cards -> commit. Everything here is OFF locally (settings unset): the route then
-calls the search inline in the request's session, exactly as before B5.
+(app/result_cache.py; a hit takes no slot) -> admission (503) -> search ->
+attach name cards -> commit -> count the pick (only if RANKING_STATS_WRITE; the
+policy carries it as `stats_write`). Everything here is OFF locally (settings
+unset): the route then calls the search inline in the request's session,
+exactly as before B5.
 
 WHY THREADS, NOT ASYNC: the route is a sync `def`, so Starlette runs it in
 its threadpool, and the engine is synchronous SQLAlchemy. A Condition-based
@@ -279,7 +280,7 @@ class SearchPolicy:
     max_depth: int
     large_threshold: int
     admission: AdmissionController | None
-    # RANKING_STATS_WRITE (C2): whether the route records the sense selection.
+    # RANKING_STATS_WRITE (C2): whether the route counts the pick.
     stats_write: bool
 
     @classmethod

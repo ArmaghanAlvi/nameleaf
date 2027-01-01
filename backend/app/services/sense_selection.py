@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, literal, select
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session
 
 from app.models.semantic import (
     Sense,
-    SenseSelectionEvent,
     SenseSelectionStat,
 )
 
@@ -23,31 +22,25 @@ def sense_search_key_for_sense(sense: Sense) -> SenseSearchKey:
     return sense.id
 
 
-def record_sense_selection(
-    db: Session,
-    *,
-    sense_id: int,
-    query_text: str,
-) -> None:
-    stat = db.get(SenseSelectionStat, sense_id)
+def record_sense_selection(db: Session, *, sense_id: int) -> None:
+    """Add one pick, as a single statement: overlapping first picks can't
+    collide, and overlapping later ones can't lose a count. Selecting from
+    `senses` means an id that doesn't exist stores nothing.
 
-    if stat is None:
-        stat = SenseSelectionStat(
-            sense_id=sense_id,
-            selection_count=0,
-        )
-        db.add(stat)
-        db.flush()
-
-    stat.selection_count += 1
-    stat.last_selected_at = datetime.now(UTC)
-
-    db.add(
-        SenseSelectionEvent(
-            sense_id=sense_id,
-            query_text=query_text,
-        )
+    Only totals are kept. SenseSelectionEvent rows are no longer written (they
+    held the typed word); the table stays, as dropping it needs a migration.
+    """
+    insert = {"postgresql": postgresql.insert,
+              "sqlite": sqlite.insert}[db.get_bind().dialect.name]
+    stmt = insert(SenseSelectionStat).from_select(
+        ["sense_id", "selection_count", "last_selected_at"],
+        select(Sense.id, literal(1), func.now()).where(Sense.id == sense_id),
     )
+    db.execute(stmt.on_conflict_do_update(
+        index_elements=[SenseSelectionStat.sense_id],
+        set_={"selection_count": SenseSelectionStat.selection_count + 1,
+              "last_selected_at": stmt.excluded.last_selected_at},
+    ))
 
 
 def get_sense_selection_counts_for_senses(

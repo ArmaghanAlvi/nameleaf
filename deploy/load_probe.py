@@ -43,6 +43,8 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 WORD = "brave"
+# Keeps these searches out of the meaning counts (explore_v2.NO_COUNT_HEADER).
+SEARCH_HEADERS = {"Content-Type": "application/json", "X-NameLeaf-No-Count": "1"}
 ADMISSION_CODES = {"search_queue_full", "search_queue_timeout", "large_search_busy"}
 SAMPLE_COMMAND = ("docker stats --no-stream --format '{{.Name}}\t{{.MemUsage}}'; "
                   "echo '@@free'; free -m; echo '@@swapon'; swapon --show --noheadings")
@@ -61,7 +63,7 @@ class Http:
         """-> (status, seconds, text, headers)."""
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.base + path, data=data, method="POST" if body else "GET",
-                                     headers={"Content-Type": "application/json"} if body else {})
+                                     headers=SEARCH_HEADERS if body else {})
         t0 = time.perf_counter()
         try:
             with urllib.request.urlopen(req, timeout=timeout, context=self.ctx) as r:

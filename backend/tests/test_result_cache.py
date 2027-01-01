@@ -15,7 +15,7 @@ import time
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 import app.models  # noqa: F401
@@ -25,7 +25,6 @@ from app.config import Settings
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import create_app
-from app.models.semantic import SenseSelectionEvent
 from app.result_cache import (
     ENTRY_OVERHEAD_BYTES, KEY_FIELDS, NOT_IN_KEY, ResultCache, result_key,
 )
@@ -217,17 +216,13 @@ class Harness:
 
         self.app.dependency_overrides[get_db] = override
 
-        def fake_search(db, request, commit=None, *, record):
+        def fake_search(db, request, commit=None):
             self.searches += 1
             self.threads.append(threading.current_thread().name)
             if self.block:
                 self.release.wait(10)
             if self.error is not None:
                 raise self.error
-            if record:
-                for sense_id in request.selectedSenseIds:
-                    route.record_sense_selection(
-                        db, sense_id=sense_id, query_text=request.queryText)
             (commit or db.commit)()
             return _response(request)
 
@@ -447,18 +442,6 @@ def test_waiters_are_capped(engine, monkeypatch):
     assert [r.status_code for r in out] == [200, 200]   # the flight is unharmed
 
 
-@pytest.mark.parametrize(("write", "expected"), [(True, 2), (False, 0)])
-def test_a_hit_records_the_selection_only_when_writes_are_on(
-        engine, monkeypatch, write, expected):
-    h = Harness(engine, _cfg(ranking_stats_write=write), monkeypatch)
-    with h.client:
-        assert _state(h.post(sense=42, queryText="one")) == "miss"
-        assert _state(h.post(sense=42, queryText="two")) == "hit"
-    with Session(bind=engine) as s:
-        assert s.scalar(select(func.count()).select_from(
-            SenseSelectionEvent)) == expected
-
-
 def test_direct_calls_bypass_the_cache(engine, monkeypatch):
     # The eval harnesses call the route as a function and read a model back.
     h = Harness(engine, _cfg(search_admission_enabled=False), monkeypatch)
@@ -477,8 +460,9 @@ def test_direct_calls_bypass_the_cache(engine, monkeypatch):
     ({}, "result_cache=[max_mb=64]"),
     ({"result_cache_max_mb": 5}, "result_cache=[max_mb=5]"),
     ({"result_cache_enabled": False}, "result_cache=[off]"),
+    ({}, "ranking_stats_write=False ranking_stats_repeat_hours=24 "),
 ])
-def test_posture_line_shows_the_cache_state(monkeypatch, caplog, overrides, expected):
+def test_posture_line_shows_cache_and_counting(monkeypatch, caplog, overrides, expected):
     with caplog.at_level(logging.INFO, logger="uvicorn.error"):
         with TestClient(create_app(_cfg(**overrides))):
             pass

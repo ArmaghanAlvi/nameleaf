@@ -31,8 +31,11 @@ database keeps serving:
 
 `live` and `public` share one database, because the dropdown joins
 `live.sense_selection_stats` to `senses`. Carrying `live` needs no writes in
-flight. At launch that holds, since `RANKING_STATS_WRITE=0`; once writes are
-on, stop the backend for the copy.
+flight. With the meaning counters on, freeze them first: set
+`RANKING_STATS_WRITE=0` and recreate the backend before the restore, use
+`--live carry-from <current db> --allow-connections` (never `--live empty`),
+and set it back to 1 in the same edit that switches databases. The restore
+takes over an hour, so stopping the backend isn't practical.
 
 ## Slimming: projection, not emptying
 
@@ -151,8 +154,9 @@ docker exec -i -e PGOPTIONS='-c lock_timeout=30s' \
 docker exec -i -e PGOPTIONS='-c lock_timeout=30s' nameleaf_rehearsal \
     psql -X -U nameleaf_app -d name_generator_20261101 < check_roles.sql
 
-# Later publishes: carry live from the current database.
-./restore_reference.sh ... --live carry-from name_generator_20261101 [--allow-connections]
+# Later publishes: carry live from the current database, with counting frozen
+# (RANKING_STATS_WRITE=0). Never `--live empty`: it drops the counts.
+./restore_reference.sh ... --live carry-from name_generator_20261101 --allow-connections
 ```
 
 Build steps: `preflight dump_master start predata data project postdata

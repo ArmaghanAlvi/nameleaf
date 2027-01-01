@@ -66,6 +66,7 @@ Order on a new server:
 | `server/backup_live.sh` | server, cron | Nightly `pg_dump -n live` + `rclone copy` (6f) | `--keep-local-days N --keep-remote-days N` |
 | `server/warm_cache.sh` | server, cron | Keep the search index in memory: 45 s after a reboot, then every 10 minutes. Read-only | `[--max-mb N] [--verbose]` |
 | `server/restore_live_test.sh` | server | Restore a live dump into a scratch database | `--dump F --scratch-db restoretest_<x>` |
+| `server/restore_live.sh` | server | Replace the meaning counts in the current database with a live dump, saving the old ones first | `--dump F --confirm-db NAME` |
 | `compose.server.yml` | server | Compose override that removes `build:` | used by `nameleaf-compose` |
 
 Each script's header has the details, refusals and exit codes.
@@ -205,8 +206,8 @@ Not run on the server yet:
   (`RESULT_CACHE_ENABLED`);
 - `restore_reference.sh --live carry-from`, needed for the next publish.
   Rehearse it on the Mac first;
-- restoring `live` into the real database. No procedure exists; one must be
-  written and rehearsed before usage statistics are turned on.
+- `restore_live.sh`. `scripts/rehearse_restore_live.sh` passes on the Mac
+  against Postgres 17.
 
 No result recorded in this repo or its notes:
 - that an unchanged service's rebuilt image keeps its ID while the Mac's build

@@ -116,3 +116,10 @@ def test_backend_gets_the_result_cache_settings_and_they_default_to_off():
     env = _services()["backend"]["environment"]
     assert env["RESULT_CACHE_ENABLED"] == "${RESULT_CACHE_ENABLED:-0}"
     assert env["RESULT_CACHE_MAX_MB"] == "${RESULT_CACHE_MAX_MB:-64}"
+
+
+def test_backend_gets_the_counting_settings_and_they_default_to_off():
+    env = _services()["backend"]["environment"]
+    assert env["RANKING_STATS_WRITE"] == "${RANKING_STATS_WRITE:-0}"
+    # The privacy page says repeat picks are remembered for up to 24 hours.
+    assert env["RANKING_STATS_REPEAT_HOURS"] == "${RANKING_STATS_REPEAT_HOURS:-24}"

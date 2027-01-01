@@ -1,6 +1,8 @@
 """Stage 3a/3g: settings derive safe production defaults; Sentry scrubbing."""
 from __future__ import annotations
 
+import pytest
+
 from app.config import Settings
 from app.observability import before_send, init_sentry, scrub_event
 
@@ -106,6 +108,14 @@ def test_ranking_stats_write_explicit_override_wins():
     assert _cfg(app_env="production",
                 ranking_stats_write=True).ranking_stats_write_on
     assert not _cfg(ranking_stats_write=False).ranking_stats_write_on
+
+
+def test_repeat_picks_count_once_per_24_hours_by_default():
+    for env in ("local", "production"):
+        assert _cfg(app_env=env).ranking_stats_repeat_hours == 24
+    assert _cfg(ranking_stats_repeat_hours=0).ranking_stats_repeat_hours == 0
+    with pytest.raises(ValueError):
+        _cfg(ranking_stats_repeat_hours=-1)
 
 
 def test_result_cache_is_off_everywhere_by_default():

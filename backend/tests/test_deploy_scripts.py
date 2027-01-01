@@ -1,6 +1,6 @@
 """
 E1: the server and deploy scripts in deploy/ (images.sh, deploy.sh,
-vector_parity.sh, server/{setup,release,compose,backup_live,restore_live_test}.sh).
+vector_parity.sh, server/{setup,release,compose,backup_live,restore_live_test,restore_live}.sh).
 
 Nothing here reaches a network, a server, Docker or a database. Every
 external binary is a fake (tests/deploy_fakes.py) first on PATH; the fake
@@ -125,7 +125,7 @@ def test_expected_files_exist():
     for rel in ("lib.sh", "images.sh", "deploy.sh", "vector_parity.sh", "smoke.py",
                 "load_probe.py", "compose.server.yml", "README.md",
                 "server/lib.sh", "server/setup.sh", "server/release.sh", "server/compose.sh",
-                "server/backup_live.sh", "server/restore_live_test.sh"):
+                "server/backup_live.sh", "server/restore_live_test.sh", "server/restore_live.sh"):
         assert (DEPLOY / rel).is_file(), rel
 
 
@@ -849,6 +849,97 @@ def test_restore_test_restores_live_only_and_prints_the_drop_for_the_user(h):
     assert any("pg_restore -U pguser_secret_value -d restoretest_e3 --exit-on-error" in c for c in h.calls())
     assert not any("DROP" in c for c in h.calls())
     assert "DROP DATABASE restoretest_e3" in r.stdout
+
+
+# --- restore_live.sh ------------------------------------------------------------------------------
+# What it does to real tables is rehearsed by scripts/rehearse_restore_live.sh.
+
+LIVE_TABLES = ("sense_selection_stats", "sense_selection_events", "word_search_stats", "word_search_events")
+LIVE_TOC = "".join(f"1; 0 2 TABLE DATA live {t} owner\n" for t in LIVE_TABLES)
+CURRENT_DB = "name_generator_20261101"
+
+
+def run_restore_live(h: Harness, *rules: dict, toc: str = LIVE_TOC, db: str = CURRENT_DB, dump: str | None = None):
+    env = backup_setup(h)
+    path = h.tmp / "d.dump"
+    path.write_text("x")
+    h.config["rules"] = [*rules,
+                         {"cmd": "docker", "match": "pg_restore -l", "stdout": toc},
+                         {"cmd": "docker", "match": "count", "stdout": "5\n"}, *h.config["rules"]]
+    return h.run(SERVER / "restore_live.sh", "--dump", dump or str(path), "--confirm-db", db, extra_env=env)
+
+
+def truncates(h: Harness) -> list[str]:
+    return [c for c in h.calls() if "TRUNCATE" in c]
+
+
+def test_restore_live_empties_and_loads_in_one_transaction(h):
+    r = run_restore_live(h)
+    assert r.returncode == 0, r.stdout + r.stderr
+    saved = next((h.tmp / "backups" / "live").glob(f"pre_restore_{CURRENT_DB}_*.dump"))
+    assert saved.read_text() == "PGDMP-fake-dump"
+    assert f"restore_live.sh --dump {saved} --confirm-db {CURRENT_DB}" in r.stdout
+    assert r.stdout.count("live.sense_selection_stats\t5") == 2         # before and after
+    [load] = truncates(h)
+    assert "PGOPTIONS=-c lock_timeout=30s" in load
+    assert f"ON_ERROR_STOP=1 -U pguser_secret_value -d {CURRENT_DB} --single-transaction -c TRUNCATE" in load
+    assert all(f"live.{t}" in load for t in LIVE_TABLES)
+    # Safety copy, then the whole dump read, then the tables.
+    steps = [next(i for i, c in enumerate(h.calls()) if s in c)
+             for s in ("pg_dump", "pg_restore --data-only -n live", "TRUNCATE")]
+    assert steps == sorted(steps)
+    sql = load.split(" -f ")[1]
+    assert h.calls()[-1] == f"docker exec cid-db-7 rm -f {sql}"
+
+
+def test_restore_live_refuses_another_database(h):
+    r = run_restore_live(h, db="name_generator_20261001")
+    assert r.returncode == 2 and "not the current database" in r.stderr
+    assert not any(c.startswith("docker exec") for c in h.calls())
+
+
+def test_restore_live_refuses_a_missing_dump(h):
+    r = run_restore_live(h, dump="/nonexistent/live.dump")
+    assert r.returncode == 2 and "no such dump file" in r.stderr
+    assert not any(c.startswith("docker exec") for c in h.calls())
+
+
+def test_restore_live_refuses_while_the_publish_lock_is_held(h):
+    r = run_restore_live(h, {"cmd": "flock", "match": "", "rc": 1})
+    assert r.returncode == 2 and "publish.lock" in r.stderr
+    assert not any(c.startswith("docker exec") for c in h.calls())
+
+
+@pytest.mark.parametrize("args", [[], ["--dump", "x"], ["--dump"], ["--confirm-db", "x"], ["--force"]])
+def test_restore_live_usage_errors(h, args):
+    r = h.run(SERVER / "restore_live.sh", *args, extra_env=backup_setup(h))
+    assert r.returncode == 2
+    assert not any(c.startswith("docker exec") for c in h.calls())
+
+
+@pytest.mark.parametrize("missing", LIVE_TABLES)
+def test_restore_live_refuses_a_dump_without_all_four_tables(h, missing):
+    toc = "".join(ln for ln in LIVE_TOC.splitlines(True) if f" {missing} " not in ln)
+    r = run_restore_live(h, toc=toc)
+    assert r.returncode == 2 and f"live.{missing}" in r.stderr
+    assert truncates(h) == [] and not any("pg_dump" in c for c in h.calls())
+
+
+@pytest.mark.parametrize("match,message", [
+    ("pg_dump", "could not save the current live"),
+    ("pg_restore --data-only", "could not be read to the end"),
+])
+def test_restore_live_touches_no_table_if_an_earlier_step_fails(h, match, message):
+    r = run_restore_live(h, {"cmd": "docker", "match": match, "rc": 1})
+    assert r.returncode == 4 and message in r.stderr
+    assert truncates(h) == []
+
+
+def test_restore_live_reports_a_failed_load(h):
+    r = run_restore_live(h, {"cmd": "docker", "match": "TRUNCATE", "rc": 3})
+    assert r.returncode == 4 and "rolled back" in r.stderr
+    assert "Restored." not in r.stdout
+    assert "rm -f /tmp/restore_live_" in h.calls()[-1]
 
 
 # --- setup.sh -----------------------------------------------------------------------------------

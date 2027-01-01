@@ -46,6 +46,7 @@ class Site:
         self.docs_status = 404
         self.search: list[tuple[int, dict]] = []   # cycled per search request
         self.searches = 0
+        self.no_count: list[str | None] = []       # X-NameLeaf-No-Count per search
         self.lookup_limit = 5
         self.lookups = 0
         self.lock = threading.Lock()
@@ -98,6 +99,7 @@ def handler_for(site: Site):
             with site.lock:
                 i = site.searches
                 site.searches += 1
+                site.no_count.append(self.headers.get("X-NameLeaf-No-Count"))
             code, body = site.search[i % len(site.search)] if site.search else (200, {"results": []})
             return self.send(code, body, "application/json")
 
@@ -167,6 +169,7 @@ def test_smoke_passes_on_a_healthy_site(site, capsys):
     assert smoke.main(["--base-url", site.base, "--site-url", "https://example.invalid"]) == 0
     out = capsys.readouterr().out
     assert "SMOKE PASS" in out
+    assert site.no_count == ["1"]       # never counted as a visitor's pick
     for name in ("page /privacy", "/sitemap.xml", "/api/ready", "sense lookup 'brave'",
                  "search 0x0 (sense 7)", "absent /api/docs", "absent /docs"):
         assert name in out
@@ -259,6 +262,7 @@ def test_load_reports_admission_503s_as_expected_and_finds_the_429(site, fake_ss
     assert "swap used: no" in out
     assert "WARNING: the rate-limit probe" in out
     assert site.searches == 10
+    assert site.no_count == ["1"] * 10  # never counted as visitors' picks
 
 
 def test_load_flags_swap(site, fake_ssh, capsys):

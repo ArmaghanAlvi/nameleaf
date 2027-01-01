@@ -48,7 +48,7 @@ KEY_FIELDS: tuple[str, ...] = (
     "includeOtherOrigins",  # changes which name cards are retrieved
 )
 NOT_IN_KEY: dict[str, str] = {
-    "queryText": "only recorded with usage statistics; never affects results",
+    "queryText": "not recorded anywhere; never affects results",
     "expansionCount": "covered by effective width, which it sets when `width` "
                       "is absent",
 }

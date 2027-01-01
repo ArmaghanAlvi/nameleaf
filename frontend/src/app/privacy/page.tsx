@@ -4,11 +4,12 @@ import { Wordmark } from "@/components/brand/Wordmark";
 import { pageMetadata } from "@/lib/site";
 import { LEGAL_LAST_UPDATED } from "@/lib/legal";
 
-// Text approved in D2 (D-2.2), verbatim; only the markup is added here.
+// Text approved in D2 (D-2.2) and the counters handoff, verbatim; only the
+// markup is added here.
 export const metadata: Metadata = pageMetadata({
   title: "Privacy",
   description:
-    "How NameLeaf handles your searches: no accounts, cookies or tracking; searches aren't linked to you or saved to disk, and IP addresses aren't logged.",
+    "How NameLeaf handles your searches: no accounts, cookies or tracking; searches aren't linked to you, and IP addresses aren't logged.",
   path: "/privacy",
 });
 
@@ -51,8 +52,12 @@ export default function PrivacyPage() {
         <ul className={ul}>
           <li>No accounts, no cookies, no ads, no analytics or tracking.</li>
           <li>
-            Your searches aren&apos;t linked to you or saved to disk, and the server
-            doesn&apos;t log IP addresses.
+            Your searches aren&apos;t linked to you, and the server doesn&apos;t log
+            IP addresses.
+          </li>
+          <li>
+            The server counts how often each meaning is picked, but not who picked
+            it.
           </li>
           <li>Your browser only talks to nameleaf.app.</li>
         </ul>
@@ -60,9 +65,9 @@ export default function PrivacyPage() {
         <h2 className={h2}>When you search</h2>
         <p className={p}>
           The word you type and the meaning you pick are sent to the NameLeaf server,
-          which uses them to build your results. They aren&apos;t saved to the database,
-          aren&apos;t written to the server&apos;s logs, and aren&apos;t sent to any AI service or
-          other company.
+          which uses them to build your results. The word isn&apos;t saved to the
+          database or written to the server&apos;s logs, and neither is sent to any AI
+          service or other company.
         </p>
         <p className={p}>
           To answer repeat searches faster, the server keeps recent results in its
@@ -71,9 +76,11 @@ export default function PrivacyPage() {
           written to disk, and they&apos;re cleared whenever the server restarts.
         </p>
         <p className={p}>
-          NameLeaf&apos;s code can record which meanings people pick, to order the meaning
-          list better. That feature is switched off. If it&apos;s ever switched on, this
-          page will be updated first to say what&apos;s stored and for how long.
+          To put popular meanings higher in the list, the server keeps a total for
+          each meaning: how many times it has been picked, and when it was last
+          picked. The totals don&apos;t include the word you typed, your IP address or
+          anything else about you. They&apos;re kept for as long as NameLeaf runs, and
+          are included in its backups.
         </p>
 
         <h2 className={h2}>Technical information</h2>
@@ -82,6 +89,12 @@ export default function PrivacyPage() {
           recent visitors&apos; IP addresses in its memory to apply rate limits.
           They&apos;re never written to disk, and they&apos;re cleared regularly and whenever
           the server restarts.
+        </p>
+        <p className={p}>
+          To count repeat picks only once, the server also keeps a scrambled code,
+          made from your IP address and the meaning you picked, in its memory for up
+          to 24 hours. It&apos;s never written to disk, and it&apos;s cleared whenever the
+          server restarts.
         </p>
         <p className={p}>
           When something goes wrong, the server&apos;s error logs can record technical
@@ -109,6 +122,7 @@ export default function PrivacyPage() {
           </li>
           <li>Google (Gmail) receives forwarded email.</li>
           <li>Sentry receives error reports.</li>
+          <li>Backblaze stores backups of the meaning totals.</li>
         </ul>
 
         <h2 className={h2}>If you email us</h2>
@@ -132,8 +146,8 @@ export default function PrivacyPage() {
         <h2 className={h2}>Changes</h2>
         <p className={p}>
           If this page changes, the date above changes too. Anything that changes
-          what&apos;s collected, such as ads, accounts or usage statistics, will be
-          described here before it starts.
+          what&apos;s collected, such as ads or accounts, will be described here before
+          it starts.
         </p>
       </article>
     </main>

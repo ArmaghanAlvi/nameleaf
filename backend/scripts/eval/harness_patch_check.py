@@ -35,10 +35,10 @@ def main() -> None:
         "record_sense_selection is harness lambda":
             patched.__name__ == "<lambda>"
             and patched.__module__ == harness.__name__,
-        "_run_search resolves via route module globals":
-            route._run_search.__globals__ is vars(route),
-        "_run_search body calls record_sense_selection by global name":
-            "record_sense_selection" in route._run_search.__code__.co_names,
+        "_count_pick resolves via route module globals":
+            route._count_pick.__globals__ is vars(route),
+        "_count_pick body calls record_sense_selection by global name":
+            "record_sense_selection" in route._count_pick.__code__.co_names,
     }
     for name, ok in checks.items():
         print(f"{name}: {ok}")

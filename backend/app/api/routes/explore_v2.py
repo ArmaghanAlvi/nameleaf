@@ -1,12 +1,14 @@
+import logging
 from collections.abc import Callable
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.orm import Session
-from sqlalchemy import select
+from sqlalchemy import select, text
 from typing import Literal, cast
 
 from app.db.session import get_db
 from app.models.generated_name import Language
+from app.pick_dedupe import PickDedupe
 from app.result_cache import ResultCache, get_result_cache, result_key
 from app.search_admission import SearchPolicy, get_search_policy, resolve_policy
 from app.schemas.explore_v2 import (
@@ -27,6 +29,11 @@ from app.services.sense_display import sense_display_for
 from app.services.multi_hop_expansion import multi_hop_expand, HopNode
 
 router = APIRouter(prefix="/explore-v2", tags=["explore-v2"])
+logger = logging.getLogger("uvicorn.error")
+
+# Our own test searches (smoke.py, load_probe.py, e2_timing.py) send this as
+# "1" so they aren't counted. Safe to leave public: it can only lower a count.
+NO_COUNT_HEADER = "X-NameLeaf-No-Count"
 
 
 def _hopnode_to_result(
@@ -263,35 +270,75 @@ def _attach_green_cards(
 @router.post("", response_model=ExploreV2Response)
 def explore_v2(
     request: ExploreV2Request,
+    # None when called directly as a function (the eval harnesses). FastAPI
+    # rejects `Request | None` here.
+    http: Request = None,  # type: ignore[assignment]
     db: Session = Depends(get_db),
     policy: SearchPolicy = Depends(get_search_policy),
     cache: ResultCache | None = Depends(get_result_cache),
 ) -> ExploreV2Response | Response:
     """Order (B5, C2): validate limits -> result cache (if enabled) ->
-    admission -> record (only if RANKING_STATS_WRITE) -> search -> attach name
-    cards. See app/search_admission.py and app/result_cache.py."""
+    admission -> search -> attach name cards -> count the pick (only if
+    RANKING_STATS_WRITE). See app/search_admission.py, app/result_cache.py and
+    _count_pick."""
     # Called directly as a function (the eval harnesses do), FastAPI injects
     # nothing and `policy` is still its Depends marker.
     policy = resolve_policy(policy)
     width = SearchPolicy.effective_width(request.width, request.expansionCount)
-    # 422 BEFORE anything writes: record_sense_selection runs later.
     policy.check_limits(width, request.depth)
 
     # After validation, before admission, so a hit never waits for or occupies
     # a slot. isinstance, not `is not None`: called directly (the eval
     # harnesses), `cache` is its Depends marker, and those calls must search.
     if isinstance(cache, ResultCache):
-        return _cached_search(cache, policy, db, request, width)
-
-    if policy.admission is None:
+        response = _cached_search(cache, policy, db, request, width)
+    elif policy.admission is None:
         # Local default: exactly the pre-B5 path, in the request's session.
-        return _run_search(db, request, record=policy.stats_write)
-    return policy.admission.run(
-        request_db=db,
-        large=policy.is_large(width, request.depth),
-        work=lambda session, commit: _run_search(
-            session, request, commit, record=policy.stats_write),
-    )
+        response = _run_search(db, request)
+    else:
+        response = policy.admission.run(
+            request_db=db,
+            large=policy.is_large(width, request.depth),
+            work=lambda session, commit: _run_search(session, request, commit),
+        )
+    # Only reached by a successful search: failures and 504s raise above.
+    if policy.stats_write:
+        _count_pick(http, db, request.selectedSenseIds[0])
+    return response
+
+
+def _count_pick(http: Request | None, db: Session, sense_id: int) -> None:
+    """Count one picked meaning, in its own short transaction, after the
+    search: no lock is held while searching, and nothing here can fail or
+    noticeably delay a search that already succeeded.
+
+    Only the first selected meaning counts; it is the one that is searched.
+    record_sense_selection is called by its module-global name because the
+    eval harnesses patch it there.
+    """
+    if http is None or http.headers.get(NO_COUNT_HEADER) == "1":
+        return
+    dedupe: PickDedupe | None = http.app.state.pick_dedupe
+    token = None
+    try:
+        if dedupe is not None:
+            token = dedupe.claim(http.client.host if http.client else None,
+                                 sense_id)
+            if token is None:
+                return          # this visitor's pick is already counted
+        with Session(bind=db.get_bind()) as session:
+            if session.get_bind().dialect.name == "postgresql":
+                # A restore of `live` locks the table; drop the count rather
+                # than make the visitor wait for it.
+                session.execute(text("SET LOCAL lock_timeout = '2s'"))
+            record_sense_selection(session, sense_id=sense_id)
+            session.commit()
+    except Exception as exc:
+        if dedupe is not None and token is not None:
+            dedupe.release(token)
+        # The type only: SQLAlchemy's message contains the sense id. A warning,
+        # not an error: Sentry would attach the request, typed word included.
+        logger.warning("could not count a pick (%s)", type(exc).__name__)
 
 
 def _cached_search(
@@ -309,7 +356,7 @@ def _cached_search(
             # Serialized and saved on the search thread, so the result is kept
             # even if this request has already returned a 504.
             return lead(lambda: _run_search(
-                session, request, commit, record=policy.stats_write,
+                session, request, commit,
             ).model_dump_json().encode())
 
         if admission is None:
@@ -323,13 +370,6 @@ def _cached_search(
     body, hit = cache.serve(
         result_key(request), search,
         wait_timeout=admission.timeout_seconds if admission else None)
-    if hit and policy.stats_write:
-        # No search of our own ran, so _run_search recorded nothing for this
-        # request. Same module-global call, so the harness patch covers it.
-        for sense_id in request.selectedSenseIds:
-            record_sense_selection(
-                db, sense_id=sense_id, query_text=request.queryText)
-        db.commit()
     return Response(
         content=body,
         media_type="application/json",
@@ -341,27 +381,13 @@ def _run_search(
     db: Session,
     request: ExploreV2Request,
     commit: Callable[[], None] | None = None,
-    *,
-    record: bool,
 ) -> ExploreV2Response:
-    """Record the sense selection (if `record`), then search, in one session.
-
-    `record` is RANKING_STATS_WRITE (C2), keyword-only with no default so
-    every caller decides explicitly. The call stays on the module-global
-    `record_sense_selection`, which is what the eval harness patches to a
-    no-op. Search results do not read usage statistics (C2, cache plan
-    Part A), so the record/search order no longer affects results.
+    """Search, in one session. Writes no usage statistics (see _count_pick),
+    and results never read them (C2, cache plan Part A).
 
     `commit` lets admission veto the commit of an abandoned (timed-out)
     search; None means commit directly."""
     commit = commit or db.commit
-    if record:
-        for sense_id in request.selectedSenseIds:
-            record_sense_selection(
-                db,
-                sense_id=sense_id,
-                query_text=request.queryText,
-            )
 
     results: list[ExploreV2Result] = []
     expanded: list[ExpandedSenseResponse] = []

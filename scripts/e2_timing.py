@@ -5,8 +5,8 @@
 
 Looks up one English sense per word, reads the language list, then runs one
 search per word, one after another (never concurrent), and prints a row per
-search plus the median. Read-only on the server: with RANKING_STATS_WRITE=0 a
-search writes nothing. Stdlib only. TLS certificates are verified (on macOS,
+search plus the median. Read-only on the server: X-NameLeaf-No-Count keeps
+these searches out of the meaning counts. Stdlib only. TLS certificates are verified (on macOS,
 set SSL_CERT_FILE=/etc/ssl/cert.pem; make timing does). `cache` is the
 X-Result-Cache response header, or "-" when the server sends none.
 """
@@ -18,11 +18,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+SEARCH_HEADERS = {"Content-Type": "application/json", "X-NameLeaf-No-Count": "1"}
+
 
 def call(base, path, body=None, timeout=400):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(base + path, data=data,
-                                 headers={"Content-Type": "application/json"} if body else {})
+                                 headers=SEARCH_HEADERS if body else {})
     t0 = time.perf_counter()
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:

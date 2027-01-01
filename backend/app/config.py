@@ -38,9 +38,13 @@ class Settings(BaseSettings):
     is exactly the pre-B5 code.
 
     RANKING_STATS_WRITE (Stage 2b, C2) governs every usage-statistics write
-    (POST /explore-v2's record_sense_selection is the only writer). On
-    locally, off in production; an explicit value wins. Search results never
-    read statistics (cache plan Part A), so this only affects the dropdown.
+    (POST /explore-v2's _count_pick is the only writer). On locally, off in
+    production; an explicit value wins. Search results never read statistics
+    (cache plan Part A), so this only affects the dropdown.
+
+    RANKING_STATS_REPEAT_HOURS: one visitor's repeat picks of a meaning count
+    once in this many hours (app/pick_dedupe.py); 0 counts every search. The
+    privacy page says 24, so a higher value makes it wrong.
 
     RESULT_CACHE_ENABLED / RESULT_CACHE_MAX_MB (post-launch, Ticket B): the
     in-memory cache of finished searches (app/result_cache.py). OFF
@@ -98,6 +102,7 @@ class Settings(BaseSettings):
 
     # None = derive from app_env: on locally, off in production.
     ranking_stats_write: bool | None = None
+    ranking_stats_repeat_hours: int = Field(default=24, ge=0)
 
     # Deliberately not derived from app_env: off in production too.
     result_cache_enabled: bool = False

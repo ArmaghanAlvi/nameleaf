@@ -25,7 +25,10 @@ from app.config import Settings
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import create_app
-from app.models.semantic import SenseSelectionEvent, SenseSelectionStat
+from app.models.generated_name import Language
+from app.models.semantic import (
+    Lexeme, Sense, SenseSelectionEvent, SenseSelectionStat, Source,
+)
 from app.schemas.explore_v2 import ExploreV2Response
 from app.services import root_llm
 from app.services.parallel_expansion import ParallelExpansion
@@ -62,7 +65,6 @@ class Harness:
         self.request_sessions: list[Session] = []
         self.search_sessions: list[Session] = []
         self.search_threads: list[str] = []
-        self.record_flags: list[bool] = []
         self.release = threading.Event()
         self.block_when = lambda req: True
         self._lock = threading.Lock()
@@ -79,10 +81,9 @@ class Harness:
 
         self.app.dependency_overrides[get_db] = override
 
-        def fake_search(db, request, commit=None, *, record):
+        def fake_search(db, request, commit=None):
             with self._lock:
                 self.search_sessions.append(db)
-                self.record_flags.append(record)
                 self.search_threads.append(threading.current_thread().name)
                 row_id = next(self._ids)
             if self.block_when(request):
@@ -278,17 +279,37 @@ def test_search_limits_endpoint_reports_settings(engine, monkeypatch):
 
 
 # -- RANKING_STATS_WRITE (C2) --------------------------------------------------
+# What counts as a pick is covered in test_pick_dedupe.py; here, the switch.
 
 def _stub_engine(monkeypatch):
-    """Run the REAL _run_search -- including its record decision and its
-    commit -- with only the engine calls stubbed to empty results."""
+    """Run the REAL _run_search, including its commit, with only the engine
+    calls stubbed to empty results."""
     monkeypatch.setattr(route, "parallel_expand", lambda *a, **k:
                         ParallelExpansion(trees={}, interleaved=[]))
     monkeypatch.setattr(route, "retrieve_green_cards", lambda *a, **k: [])
     monkeypatch.setattr(route, "build_views", lambda *a, **k: [])
 
 
+def _add_sense(engine, sense_id: int) -> None:
+    """Only ids that exist in `senses` are counted."""
+    with Session(bind=engine) as s:
+        src = Source(name="t", source_type="t")
+        en = Language(name="English", code="en", script="Latn")
+        s.add_all([src, en])
+        s.flush()
+        lx = Lexeme(language_id=en.id, lemma="brave", normalized_lemma="brave",
+                    part_of_speech="adj", source_id=src.id,
+                    source_entry_id="e", raw_entry={})
+        s.add(lx)
+        s.flush()
+        s.add(Sense(id=sense_id, lexeme_id=lx.id, source_id=src.id,
+                    source_locator="e:0", sense_index=0, definition="d"))
+        s.commit()
+
+
 def _search_and_count(engine, cfg: Settings) -> tuple[int, int]:
+    """-> (total picks, event rows) after one search."""
+    _add_sense(engine, 42)
     app = create_app(cfg)
 
     def override():
@@ -305,7 +326,8 @@ def _search_and_count(engine, cfg: Settings) -> tuple[int, int]:
             "languageCodes": ["en"]})
     assert r.status_code == 200, r.text
     with Session(bind=engine) as s:
-        return (s.scalar(select(func.count()).select_from(SenseSelectionStat)),
+        return (s.scalar(select(func.coalesce(
+                    func.sum(SenseSelectionStat.selection_count), 0))),
                 s.scalar(select(func.count()).select_from(SenseSelectionEvent)))
 
 
@@ -315,26 +337,13 @@ def _restore_llm_fence(monkeypatch):
     monkeypatch.setattr(root_llm, "_QUERY_TIME_LIVE", root_llm._QUERY_TIME_LIVE)
 
 
-def test_production_search_writes_no_statistics(engine, monkeypatch,
-                                                _restore_llm_fence):
+@pytest.mark.parametrize(("cfg", "picks"), [
+    (dict(app_env="production"), 0),
+    (dict(app_env="production", ranking_stats_write=True), 1),
+    (dict(), 1),
+    (dict(ranking_stats_write=False), 0),
+])
+def test_the_switch_decides_whether_picks_are_counted(
+        engine, monkeypatch, _restore_llm_fence, cfg, picks):
     _stub_engine(monkeypatch)
-    assert _search_and_count(engine, _cfg(app_env="production")) == (0, 0)
-
-
-def test_local_default_still_records_statistics(engine, monkeypatch):
-    _stub_engine(monkeypatch)
-    assert _search_and_count(engine, _cfg()) == (1, 1)
-
-
-def test_explicit_switch_wins_over_app_env(engine, monkeypatch,
-                                           _restore_llm_fence):
-    _stub_engine(monkeypatch)
-    assert _search_and_count(engine, _cfg(ranking_stats_write=False)) == (0, 0)
-
-
-def test_route_passes_the_stats_switch_explicitly(engine, monkeypatch):
-    h = Harness(engine, _cfg(ranking_stats_write=False), monkeypatch)
-    h.block_when = lambda req: False
-    with h.client:
-        assert h.post().status_code == 200
-    assert h.record_flags == [False]
+    assert _search_and_count(engine, _cfg(**cfg)) == (picks, 0)

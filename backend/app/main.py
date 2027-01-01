@@ -14,6 +14,7 @@ from app.api.routes import (
 from app.config import Settings, settings
 from app.middleware.rate_limit import RateLimitMiddleware, RateRule
 from app.observability import init_sentry
+from app.pick_dedupe import PickDedupe
 from app.result_cache import ResultCache
 from app.search_admission import SearchPolicy
 
@@ -125,6 +126,7 @@ def _search_posture(cfg: Settings) -> str:
                     if cfg.result_cache_enabled else "off")
     return (f"search_limits=[{limits}] search_admission=[{admission}] "
             f"ranking_stats_write={cfg.ranking_stats_write_on} "
+            f"ranking_stats_repeat_hours={cfg.ranking_stats_repeat_hours} "
             f"result_cache=[{result_cache}]")
 
 
@@ -158,18 +160,22 @@ def create_app(cfg: Settings = settings) -> FastAPI:
                 logger.warning(
                     "the result cache is on while the query-time LLM trickle "
                     "is live: new roots won't reach already cached searches")
-        stop_retry = threading.Event()
+        stop = threading.Event()
+        if app.state.pick_dedupe is not None:
+            threading.Thread(target=app.state.pick_dedupe.purge_loop,
+                             args=(stop,), name="pick-dedupe-purge",
+                             daemon=True).start()
         if cfg.prewarm_on_startup:
             if not _prewarm():
                 threading.Thread(target=_prewarm_retry_loop,
-                                 args=(stop_retry,), name="prewarm-retry",
+                                 args=(stop,), name="prewarm-retry",
                                  daemon=True).start()
         else:
             runtime_state.mark_prewarm_finished(ok=None)
         try:
             yield
         finally:
-            stop_retry.set()
+            stop.set()
 
     docs = cfg.docs_enabled
     app = FastAPI(
@@ -183,6 +189,7 @@ def create_app(cfg: Settings = settings) -> FastAPI:
     app.state.settings = cfg
     app.state.search_policy = SearchPolicy.from_settings(cfg)
     app.state.result_cache = ResultCache.from_settings(cfg)
+    app.state.pick_dedupe = PickDedupe.from_settings(cfg)
 
     app.add_middleware(
         CORSMiddleware,

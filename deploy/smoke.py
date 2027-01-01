@@ -37,6 +37,8 @@ import urllib.request
 from dataclasses import dataclass
 
 WORD = "brave"
+# Keeps these searches out of the meaning counts (explore_v2.NO_COUNT_HEADER).
+SEARCH_HEADERS = {"Content-Type": "application/json", "X-NameLeaf-No-Count": "1"}
 PAGE_BUDGET_S = 10.0
 API_BUDGET_S = 15.0
 SEARCH_BUDGET_S = 60.0
@@ -71,7 +73,7 @@ class Http:
         """-> (status, seconds, text). A non-2xx status is returned, not raised."""
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.base + path, data=data, method="POST" if body else "GET",
-                                     headers={"Content-Type": "application/json"} if body else {})
+                                     headers=SEARCH_HEADERS if body else {})
         t0 = time.perf_counter()
         try:
             with urllib.request.urlopen(req, timeout=timeout, context=self.ctx) as r:

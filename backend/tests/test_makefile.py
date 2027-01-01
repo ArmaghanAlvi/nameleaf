@@ -450,6 +450,8 @@ def test_timing_script_verifies_tls_and_has_no_default_host():
 
 @pytest.mark.parametrize("header", ["hit", None])
 def test_timing_script_prints_the_cache_header(header):
+    no_count = []
+
     class Handler(http.server.BaseHTTPRequestHandler):
         def reply(self, payload):
             body = json.dumps(payload).encode()
@@ -465,6 +467,7 @@ def test_timing_script_prints_the_cache_header(header):
 
         def do_POST(self):
             self.rfile.read(int(self.headers["Content-Length"]))
+            no_count.append(self.headers.get("X-NameLeaf-No-Count"))
             self.reply({})
 
         def log_message(self, *args):
@@ -481,3 +484,4 @@ def test_timing_script_prints_the_cache_header(header):
         server.server_close()
     assert out.returncode == 0, out.stderr
     assert f"\tcache={header or '-'}\t" in out.stdout
+    assert no_count == ["1"]           # never counted as a visitor's pick

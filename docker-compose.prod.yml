@@ -86,6 +86,10 @@ services:
       # the env file turns it on.
       RESULT_CACHE_ENABLED: ${RESULT_CACHE_ENABLED:-0}
       RESULT_CACHE_MAX_MB: ${RESULT_CACHE_MAX_MB:-64}
+      # Meaning counters (app/pick_dedupe.py). Off unless the env file turns
+      # them on. Above 24 hours, the privacy page is wrong.
+      RANKING_STATS_WRITE: ${RANKING_STATS_WRITE:-0}
+      RANKING_STATS_REPEAT_HOURS: ${RANKING_STATS_REPEAT_HOURS:-24}
       # ROOT_LLM_API_KEY is deliberately never passed through.
     depends_on:
       db:

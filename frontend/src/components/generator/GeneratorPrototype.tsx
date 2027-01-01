@@ -1568,9 +1568,12 @@ export function GeneratorPrototype() {
                             option.definition ||
                             "No definition text stored."}
                         </span>
-                        <span className="mt-0.5 block text-xs text-slate-400">
-                          Chosen {option.selectionCount} times
-                        </span>
+                        {option.selectionCount > 0 && (
+                          <span className="mt-0.5 block text-xs text-slate-400">
+                            Chosen {option.selectionCount}{" "}
+                            {option.selectionCount === 1 ? "time" : "times"}
+                          </span>
+                        )}
                       </button>
                     ))}
                   </div>
