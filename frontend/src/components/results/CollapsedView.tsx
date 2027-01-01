@@ -20,6 +20,7 @@ import type {
 } from "@/features/generator/view-model";
 import { goToRow } from "./go-to-row";
 import { LanguageTabs, type LanguageTab } from "./LanguageTabs";
+import { finishMovement } from "./motion/movement";
 import { ResultFactsPanel } from "./ResultFactsPanel";
 import {
   KindText,
@@ -114,6 +115,7 @@ function Row({
   return (
     <li
       id={rowId}
+      data-move={result.id}
       className={`scroll-mt-3.5 border-b border-line leading-[normal] ${open ? "bg-soft" : ""}`}
     >
       <button
@@ -214,6 +216,8 @@ export function CollapsedView({
   useLayoutEffect(() => () => clearHighlight.current?.(), [model]);
 
   function goTo(result: NameResult) {
+    // The row must be in its place, or the page scrolls past it.
+    finishMovement();
     const row = document.getElementById(rowIdOf(id, result));
     if (!row) return;
     clearHighlight.current?.();

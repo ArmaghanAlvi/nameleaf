@@ -12,6 +12,8 @@ import {
 import { LeafMark } from "@/components/ui/LeafMark";
 import { typeLabel } from "@/features/generator/result-model";
 import type { ResultsModel } from "@/features/generator/view-model";
+import { createDrawingMover } from "../motion/drawing";
+import { addMover, isMoving } from "../motion/movement";
 import { HoverCard, type HoverCardHandle } from "./HoverCard";
 import {
   bladePath,
@@ -45,6 +47,7 @@ function DrawnLabel({ label }: { label: Label }) {
   );
   return (
     <text
+      data-part="label"
       transform={
         label.rotate === undefined
           ? `translate(${at})`
@@ -104,6 +107,7 @@ const Drawing = memo(function Drawing({
   return (
     <>
       <svg
+        data-drawing=""
         viewBox={`${minX} ${minY} ${round(width)} ${round(height)}`}
         role="img"
         aria-label={label}
@@ -111,13 +115,19 @@ const Drawing = memo(function Drawing({
       >
         {behind}
         <g fill="none" stroke="var(--limb)" strokeLinecap="round">
-          {drawing.limbs.map((limb, index) => (
-            <path key={index} d={limb.d} strokeWidth={limb.width} />
+          {drawing.limbs.map((limb) => (
+            <path
+              key={`${limb.key} ${limb.facing}`}
+              data-part="limb"
+              d={limb.d}
+              strokeWidth={limb.width}
+            />
           ))}
         </g>
-        {drawing.leaves.map((leaf, index) => (
+        {drawing.leaves.map((leaf) => (
           <path
-            key={index}
+            key={`${leaf.key} ${leaf.facing}`}
+            data-part="leaf"
             d={bladePath(leaf.size)}
             transform={`translate(${round(leaf.x)} ${round(leaf.y)}) rotate(${round(leaf.angle)})`}
             fill={leaf.name ? "var(--name-leaf)" : "var(--word-leaf)"}
@@ -125,7 +135,7 @@ const Drawing = memo(function Drawing({
         ))}
         {front}
         {drawing.labels.map((item) => (
-          <DrawnLabel key={item.key} label={item} />
+          <DrawnLabel key={`${item.key} ${item.facing}`} label={item} />
         ))}
       </svg>
       {drawing.hits.map((hit, index) => (
@@ -133,6 +143,7 @@ const Drawing = memo(function Drawing({
           key={hit.key}
           type="button"
           data-hit={index}
+          data-move-focus={hit.key}
           data-start={hit.key === startId ? "" : undefined}
           aria-label={hitLabel(hit)}
           aria-describedby={hit.target.kind === "result" ? cardId : undefined}
@@ -228,6 +239,23 @@ export function TreeStage({
   const cardId = useId();
   const endId = useId();
 
+  // For the movement between two drawings, which starts from the one on screen.
+  const drawingRef = useRef(drawing);
+  useLayoutEffect(() => {
+    drawingRef.current = drawing;
+  }, [drawing]);
+  useLayoutEffect(
+    () =>
+      addMover(
+        createDrawingMover(
+          scrollRef.current!,
+          () => drawingRef.current,
+          () => cardRef.current?.hide(true)
+        )
+      ),
+    []
+  );
+
   // Start at the trunk or the centre, or at the start word. Again when the
   // drawing changes size, but not when real text widths replace the estimates:
   // those don't change it.
@@ -247,6 +275,8 @@ export function TreeStage({
       : null;
   };
   const show = (target: EventTarget) => {
+    // Words on the move are not where their buttons are.
+    if (isMoving()) return;
     const at = hitAt(target);
     if (at?.hit?.target.kind === "result" && !dragRef.current?.moved) {
       cardRef.current?.show(at.button, at.hit.target.result);
@@ -295,7 +325,10 @@ export function TreeStage({
 
   return (
     <div className="-mt-2.5">
-      <div className="flex min-h-11 flex-wrap items-center gap-x-7 gap-y-1.5 font-sans text-base">
+      <div
+        data-move="tree-head"
+        className="flex min-h-11 flex-wrap items-center gap-x-7 gap-y-1.5 font-sans text-base"
+      >
         <strong className="font-semibold">
           {count(model.nameCount, "name")}, {count(model.wordCount, "word")}
         </strong>
@@ -314,7 +347,11 @@ export function TreeStage({
           word or name to see more.
         </span>
       </div>
-      {note && <p className="font-sans text-base text-mute">{note}</p>}
+      {note && (
+        <p data-move="tree-note" className="font-sans text-base text-mute">
+          {note}
+        </p>
+      )}
 
       <div className="relative">
         <a
@@ -330,6 +367,9 @@ export function TreeStage({
         </a>
         <div
           ref={scrollRef}
+          data-move="tree"
+          data-move-box=""
+          data-move-clip=""
           className={`mt-1 overflow-x-auto ${boxed ? "max-h-[85vh] cursor-grab overflow-y-auto select-none active:cursor-grabbing" : "overflow-y-hidden"}`}
           onPointerOut={(event) => {
             const left = event.pointerType === "mouse" && hitAt(event.target);

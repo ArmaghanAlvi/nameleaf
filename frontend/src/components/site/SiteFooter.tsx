@@ -6,7 +6,10 @@ const item =
 // On every page (root layout): sources credit, legal pages, contact.
 export function SiteFooter() {
   return (
-    <footer className="relative border-t border-line font-sans">
+    <footer
+      data-move="footer"
+      className="relative border-t border-line font-sans"
+    >
       <nav
         aria-label="Footer"
         className="mx-auto box-content flex max-w-[1280px] flex-wrap gap-x-7 px-[clamp(20px,3vw,40px)] py-2.5 text-base"

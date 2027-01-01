@@ -32,7 +32,7 @@ export function TreeWheelView({ model, showLanguageList }: ResultsViewProps) {
     () => (
       <g fill="none" stroke="var(--line)" strokeWidth={1} opacity={0.75}>
         {drawing.growthRings.map((d, index) => (
-          <path key={index} d={d} />
+          <path key={index} data-part="pivot" d={d} />
         ))}
       </g>
     ),
@@ -43,16 +43,18 @@ export function TreeWheelView({ model, showLanguageList }: ResultsViewProps) {
     return (
       <>
         <g fill="none" strokeWidth={3}>
-          {rim.map((arc, index) => (
+          {rim.map((arc) => (
             <path
-              key={index}
+              key={arc.key}
+              data-part="rim"
               d={arc.d}
               stroke={arc.name ? "var(--name-leaf)" : "var(--word-leaf)"}
             />
           ))}
         </g>
-        <circle cx={centre.x} cy={centre.y} r={centre.radius} fill="var(--btn)" />
+        <circle data-part="pivot" cx={centre.x} cy={centre.y} r={centre.radius} fill="var(--btn)" />
         <text
+          data-part="pivot"
           x={centre.x}
           y={centre.y}
           dy=".32em"

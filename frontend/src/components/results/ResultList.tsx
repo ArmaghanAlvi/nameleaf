@@ -16,6 +16,7 @@ import {
   type ResultSection,
   type ResultsModel,
 } from "@/features/generator/view-model";
+import { finishMovement } from "./motion/movement";
 
 /** How many results a section shows before "Show more". */
 export function shortLength(section: ResultSection, others: number): number {
@@ -53,6 +54,7 @@ export function ResultList({
   const hidden = section.items.length - limit;
 
   function toggle() {
+    finishMovement();
     // Rendered at once, so the new items can take the focus below.
     flushSync(onToggle);
     if (open) {
@@ -69,16 +71,24 @@ export function ResultList({
   }
 
   return (
-    <section ref={sectionRef} className={className}>
-      <h2 className="mb-4 text-[30px] leading-[1.15] font-medium">
+    <section ref={sectionRef} data-fade="" className={className}>
+      <h2
+        data-move={`heading-${section.key}`}
+        className="mb-4 text-[30px] leading-[1.15] font-medium"
+      >
         {section.label}{" "}
         <span className="text-mute">({section.items.length})</span>
       </h2>
-      <ul ref={listRef} className={listClassName}>
+      <ul
+        ref={listRef}
+        data-move={`list-${section.key}`}
+        data-move-box=""
+        className={listClassName}
+      >
         {(open ? section.items : section.items.slice(0, limit)).map(children)}
       </ul>
       {hidden > 0 && (
-        <MoreButton onClick={toggle}>
+        <MoreButton onClick={toggle} moveId={`more-${section.key}`}>
           {moreLabel(section, hidden, open)}
         </MoreButton>
       )}

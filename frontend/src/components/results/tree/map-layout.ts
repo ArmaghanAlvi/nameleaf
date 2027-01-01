@@ -98,6 +98,8 @@ export function layoutMap(
     else rightRows += block.height + LANGUAGE_GAP;
 
     const anchor = side < 0 ? "end" : "start";
+    const facing = side < 0 ? "left" : "right";
+    const languageKey = `${tree.key}-language`;
     const y = (row: number) => TOP + (start + row) * ROW + ROW;
     const x = (d: number, offset = 0) => half + side * (column(d) + offset);
 
@@ -110,11 +112,14 @@ export function layoutMap(
     ) => {
       const name = isName(r);
       const top = y(row);
+      const part = { key: r.id, owner: r.id, facing } as const;
       limbs.push({
+        ...part,
         d: `M${round(x(d))} ${round(top)}H${round(x(d, width))}`,
         width: [3, 2.2, 1.6][d] ?? 1.6,
       });
       leaves.push({
+        ...part,
         x: x(d, 3),
         y: top - 1,
         angle: side < 0 ? 180 + 32 : -32,
@@ -138,7 +143,7 @@ export function layoutMap(
         [...full].length * 9.5 + roman.length * 7 < width - 30 &&
         textWidth + romanWidth <= room;
       labels.push({
-        key: r.id,
+        ...part,
         x: x(d, TEXT_START),
         y: top - 8,
         anchor,
@@ -161,6 +166,7 @@ export function layoutMap(
       );
       if (meaning) {
         labels.push({
+          ...part,
           key: `${r.id}-meaning`,
           x: x(d, TEXT_START),
           y: top + 14,
@@ -189,6 +195,9 @@ export function layoutMap(
     // word's or, in a language without one, its first name's.
     const first = y(0);
     limbs.push({
+      key: languageKey,
+      owner: languageKey,
+      facing,
       d:
         `M${half} ${round(first + 30)}C${half} ${round(first + 6)} ` +
         `${round(half + side * 12)} ${round(first)} ${round(half + side * 34)} ${round(first)}H${round(x(0))}`,
@@ -208,6 +217,9 @@ export function layoutMap(
           const from = x(d + 1, -16);
           const to = y(block.rows.get(child)!);
           limbs.push({
+            key: `${child.result.id}-from-parent`,
+            owner: child.result.id,
+            facing,
             d:
               `M${round(from)} ${round(y(row))}V${round(to - 12)}` +
               `Q${round(from)} ${round(to)} ${round(x(d + 1, -2))} ${round(to)}`,
@@ -219,11 +231,14 @@ export function layoutMap(
     };
     if (tree.root) walk(tree.root);
 
-    const connect = (row: number) => {
+    const connect = (row: number, owner: string) => {
       if (row === 0) return;
       const from = x(0, -10);
       const to = y(row);
       limbs.push({
+        key: `${owner}-from-first`,
+        owner,
+        facing,
         d:
           `M${round(from)} ${round(first)}V${round(to - 12)}` +
           `Q${round(from)} ${round(to)} ${round(x(0, 4))} ${round(to)}`,
@@ -232,16 +247,19 @@ export function layoutMap(
     };
     block.shown.forEach((r, index) => {
       const row = block.firstNameRow + index;
-      connect(row);
+      connect(row, r.id);
       shelf(r, 0, row, NAME_SHELF, false);
     });
     if (block.hidden) {
       const row = block.firstNameRow + block.shown.length;
       const font: TextFont = { size: 16, weight: 700, sans: true };
       const text = `+${block.hidden} more`;
-      connect(row);
+      const key = `${tree.key}-more`;
+      connect(row, key);
       labels.push({
-        key: `${tree.key}-more`,
+        key,
+        owner: key,
+        facing,
         x: x(0, 12),
         y: y(row) + 5,
         anchor,
@@ -252,7 +270,7 @@ export function layoutMap(
         width: measure(text, font),
       });
       hits.push({
-        key: `${tree.key}-more`,
+        key,
         target: {
           kind: "more",
           treeKey: tree.key,
@@ -270,7 +288,9 @@ export function layoutMap(
 
     const languageFont: TextFont = { size: 15, weight: 700, sans: true };
     labels.push({
-      key: `${tree.key}-language`,
+      key: languageKey,
+      owner: languageKey,
+      facing,
       x: x(0, -2),
       y: first - 31,
       anchor,
@@ -293,6 +313,8 @@ export function layoutMap(
     leaves,
     labels,
     hits,
+    turns: false,
+    pivot: { x: half, y: height - 46 },
     trunk: `M${half - 5.5} ${round(height - 44)}L${half - 3} 46H${half + 3}L${half + 5.5} ${round(height - 44)}Z`,
     plate: {
       x: half - plateWidth / 2,

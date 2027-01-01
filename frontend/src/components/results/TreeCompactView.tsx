@@ -2,6 +2,7 @@
 
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -21,6 +22,7 @@ import type {
   ResultsViewProps,
 } from "@/features/generator/view-model";
 import type { NameResult } from "@/features/generator/types";
+import { afterMovement, finishMovement, isMoving } from "./motion/movement";
 
 // Tree (Compact): one row per language, its branch peeling off a trunk on the
 // left. The labels are ordinary text, so they can wrap; their sizes are
@@ -169,7 +171,8 @@ export function TreeCompactView({ model, showLanguageList }: ResultsViewProps) {
   // wherever the row has ended up.
   const drawTrunk = useCallback(() => {
     const box = boxRef.current;
-    if (!box) return;
+    // Rows that are still sliding are not where the trunk must end.
+    if (!box || isMoving()) return;
     const origin = box.getBoundingClientRect();
     const labels = [...box.querySelectorAll("[data-trunk-end]")];
     const spacing = Math.min(
@@ -206,18 +209,22 @@ export function TreeCompactView({ model, showLanguageList }: ResultsViewProps) {
     return () => observer.disconnect();
   }, [drawTrunk, trees]);
 
+  useEffect(() => afterMovement(drawTrunk), [drawTrunk]);
+
   const reportWidth = useCallback((key: string, width: number) => {
     setWidths((current) =>
       current[key] === width ? current : { ...current, [key]: width }
     );
   }, []);
 
+  const openOnly = (keys: Iterable<string>) => {
+    finishMovement();
+    setOpen(new Set(keys));
+  };
   const toggle = (key: string) =>
-    setOpen((current) => {
-      const next = new Set(current);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
+    openOnly(
+      open.has(key) ? [...open].filter((k) => k !== key) : [...open, key]
+    );
 
   const textButton =
     "min-h-11 cursor-pointer font-sans text-base underline hover:text-name-ink";
@@ -225,7 +232,10 @@ export function TreeCompactView({ model, showLanguageList }: ResultsViewProps) {
   return (
     // The page leaves 26 px above every view; this one is drawn with 16.
     <div className="-mt-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-x-7 gap-y-1">
+      <div
+        data-move="tree-head"
+        className="flex flex-wrap items-center justify-between gap-x-7 gap-y-1"
+      >
         <div className="flex min-h-11 flex-wrap items-center gap-x-7 gap-y-1.5 font-sans text-base">
           <strong className="font-semibold">
             {model.nameCount} {model.nameCount === 1 ? "name" : "names"},{" "}
@@ -245,7 +255,7 @@ export function TreeCompactView({ model, showLanguageList }: ResultsViewProps) {
             type="button"
             className={textButton}
             onClick={() =>
-              setOpen(new Set(trees.filter(canOpen).map((tree) => tree.key)))
+              openOnly(trees.filter(canOpen).map((tree) => tree.key))
             }
           >
             Open every branch
@@ -253,7 +263,7 @@ export function TreeCompactView({ model, showLanguageList }: ResultsViewProps) {
           <button
             type="button"
             className={textButton}
-            onClick={() => setOpen(new Set())}
+            onClick={() => openOnly([])}
           >
             Close all
           </button>
@@ -261,6 +271,9 @@ export function TreeCompactView({ model, showLanguageList }: ResultsViewProps) {
       </div>
 
       <div
+        data-move="tree"
+        data-move-box=""
+        data-move-clip=""
         role="region"
         aria-label="Tree by language"
         tabIndex={0}
@@ -280,8 +293,11 @@ export function TreeCompactView({ model, showLanguageList }: ResultsViewProps) {
           >
             {trunk.map((d, i) => (
               <path
-                key={i}
+                // By language: a line keeps its row when others come and go.
+                key={trees[i]?.key ?? i}
                 d={d}
+                data-move={`trunk-${trees[i]?.key ?? i}`}
+                data-move-path={`language-${trees[i]?.key ?? i}`}
                 data-trunk-line=""
                 className={TRUNK_COLOURS[i % TRUNK_COLOURS.length]}
               />
@@ -371,12 +387,12 @@ function LanguageRow({
   const nameList = names.length > 0 && (
     <ul className="flex flex-wrap items-center gap-x-4">
       {names.map((r) => (
-        <li key={r.id}>
+        <li key={r.id} data-move={`name-of-row-${r.id}`}>
           <NameButton result={r} onClick={onShowList} />
         </li>
       ))}
       {hidden > 0 && (
-        <li>
+        <li data-move={`more-${tree.key}`}>
           <button
             type="button"
             onClick={onToggle}
@@ -392,6 +408,7 @@ function LanguageRow({
 
   return (
     <section
+      data-move={`row-${tree.key}`}
       aria-label={tree.label}
       className="relative flex min-h-14 items-center"
       style={{ paddingLeft: BRANCH_LEFT }}
@@ -406,6 +423,7 @@ function LanguageRow({
         }}
       >
         <LanguageLabel
+          moveId={`language-${tree.key}`}
           label={tree.label}
           top={rootY - 22}
           isOpen={isOpen}
@@ -413,7 +431,9 @@ function LanguageRow({
         />
         {showsBranch ? (
           <>
-            {layout && <BranchLines nodes={nodes} layout={layout} />}
+            {layout && (
+              <BranchLines languageKey={tree.key} nodes={nodes} layout={layout} />
+            )}
             <ul ref={listRef} className={layout ? "" : "invisible"}>
               {nodes.map((node, i) => (
                 <WordLabel
@@ -455,11 +475,13 @@ function LanguageRow({
 }
 
 function LanguageLabel({
+  moveId,
   label,
   top,
   isOpen,
   onToggle,
 }: {
+  moveId: string;
   label: string;
   top: number;
   isOpen: boolean;
@@ -474,7 +496,7 @@ function LanguageLabel({
   );
   if (!onToggle) {
     return (
-      <div className={place} style={{ top }}>
+      <div data-move={moveId} className={place} style={{ top }}>
         {text}
         {/* Keeps the name in line with the rows that have a round button. */}
         <span className="w-5" />
@@ -484,6 +506,7 @@ function LanguageLabel({
   return (
     <button
       type="button"
+      data-move={moveId}
       onClick={onToggle}
       aria-expanded={isOpen}
       className={`cursor-pointer ${place}`}
@@ -528,12 +551,16 @@ function ClosedRoot({
 }
 
 function BranchLines({
+  languageKey,
   nodes,
   layout,
 }: {
+  languageKey: string;
   nodes: WordNode[];
   layout: BranchLayout;
 }) {
+  // In the order of layout.lines.
+  const ends = nodes.flatMap((node) => node.children.map((c) => c.result.id));
   return (
     <svg
       aria-hidden="true"
@@ -543,15 +570,23 @@ function BranchLines({
     >
       <g className="fill-none stroke-limb" strokeWidth="2">
         <path
+          data-move={`stem-${languageKey}`}
+          data-move-path={`language-${languageKey}`}
           d={`M0 ${layout.points[0].y}H${FIRST_COLUMN - 2}`}
           strokeWidth="2.6"
         />
         {layout.lines.map((d, i) => (
-          <path key={i} d={d} data-branch-line="" />
+          <path
+            key={ends[i]}
+            d={d}
+            data-move={`line-${ends[i]}`}
+            data-move-path={`dot-${ends[i]}`}
+            data-branch-line=""
+          />
         ))}
       </g>
       {layout.points.map(({ x, y }, i) => (
-        <g key={nodes[i].result.id}>
+        <g key={nodes[i].result.id} data-move={`dot-${nodes[i].result.id}`}>
           <circle cx={x - 2} cy={y} r="3.6" className="fill-limb2" />
           <path
             d="M0 0C4.2 -5 10.8 -4.3 17.4 0C10.8 4.3 4.2 5 0 0Z"
@@ -579,6 +614,7 @@ function WordLabel({
   const isRoot = depth === 0;
   return (
     <li
+      data-move={`word-${result.id}`}
       data-branch-label=""
       className="absolute w-max min-w-min"
       style={{

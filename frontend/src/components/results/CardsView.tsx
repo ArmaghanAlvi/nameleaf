@@ -52,6 +52,7 @@ function Card({
   return (
     <li className="row-span-2 grid min-w-0 grid-rows-subgrid pb-3.5 leading-[normal]">
       <article
+        data-move={result.id}
         className={`min-w-0 rounded-lg border border-line ${BACKGROUND[kind]} ${
           open ? "row-span-2 grid grid-rows-subgrid" : ""
         }`}

@@ -1,6 +1,7 @@
 "use client";
 
 import { Component, createRef } from "react";
+import { isCalm, play } from "./motion/timing";
 
 const STEP_MS = 28;
 const LEAVE: KeyframeAnimationOptions = {
@@ -47,8 +48,6 @@ interface Snapshot {
   scrollLeft: number;
 }
 
-const isCalm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 /**
  * The language tabs: a column at the window's edge from 842 px, a line that
  * scrolls sideways below that. They slide in and out as a wave.
@@ -63,8 +62,11 @@ export class LanguageTabs extends Component<Props> {
   private nav = createRef<HTMLElement>();
   private wave: Animation[] = [];
   private space: Animation | null = null;
+  /** Counts the turns, so that only the latest one removes the set. */
+  private turn = 0;
 
   componentDidMount() {
+    document.addEventListener("visibilitychange", this.hurry);
     this.enter(true);
   }
 
@@ -99,9 +101,17 @@ export class LanguageTabs extends Component<Props> {
   }
 
   componentWillUnmount() {
+    document.removeEventListener("visibilitychange", this.hurry);
+    this.turn++;
     this.wave.forEach((animation) => animation.cancel());
     this.space?.cancel();
   }
+
+  /** A hidden tab runs no animations, and a leaving set must not stay. */
+  private hurry = () => {
+    if (!document.hidden) return;
+    [...this.wave, this.space].forEach((animation) => animation?.finish());
+  };
 
   /**
    * Each tab, how far right of its place it is, how far it must go to be out
@@ -138,17 +148,20 @@ export class LanguageTabs extends Component<Props> {
   ) {
     this.wave.forEach((animation) => animation.cancel());
     let waiting = 0;
-    this.wave = moves.map(({ tab, from, to, moving }) =>
-      tab.animate(
-        {
-          transform: [`translateX(${from}px)`, `translateX(${to}px)`],
-        },
-        { ...timing, delay: moving ? 0 : STEP_MS * waiting++ }
-      )
+    this.wave = moves.flatMap(
+      ({ tab, from, to, moving }) =>
+        play(
+          tab,
+          {
+            transform: [`translateX(${from}px)`, `translateX(${to}px)`],
+          },
+          { ...timing, delay: moving ? 0 : STEP_MS * waiting++ }
+        ) ?? []
     );
   }
 
   private enter(isNew: boolean) {
+    this.turn++;
     const calm = isCalm();
     const tabs = this.measure();
     const inView = tabs.some((t) => t.seen);
@@ -172,6 +185,7 @@ export class LanguageTabs extends Component<Props> {
   }
 
   private leave() {
+    this.turn++;
     const tabs = this.measure();
     const going = tabs.filter((t) => t.seen && t.x < t.out - 1);
     if (isCalm() || going.length === 0) {
@@ -193,11 +207,13 @@ export class LanguageTabs extends Component<Props> {
       ...last,
       ...tabs
         .filter((t) => !going.includes(t))
-        .map(({ tab, out }) =>
-          tab.animate(
-            { transform: [`translateX(${out}px)`, `translateX(${out}px)`] },
-            { duration: 0, fill: "both" }
-          )
+        .flatMap(
+          ({ tab, out }) =>
+            play(
+              tab,
+              { transform: [`translateX(${out}px)`, `translateX(${out}px)`] },
+              { duration: 0, fill: "both" }
+            ) ?? []
         ),
     ];
     this.after(last, () => {
@@ -207,13 +223,17 @@ export class LanguageTabs extends Component<Props> {
     });
   }
 
-  /** Runs `next` once all have finished; never, if they are cancelled. */
+  /** Runs `next` once all have ended, unless the set has turned meanwhile. */
   private after(animations: Animation[], next: () => void) {
-    Promise.all(animations.map((a) => a.finished)).then(next, () => {});
+    const { turn } = this;
+    void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
+      if (turn === this.turn) next();
+    });
   }
 
   /** Narrow screens: opens or closes the space the line takes. */
   private moveSpace(open: boolean, fromClosed: boolean): Animation | null {
+    if (isCalm() && !open) return null;
     const nav = this.nav.current!;
     const now = parseFloat(getComputedStyle(nav).marginBottom);
     this.space?.cancel();
@@ -227,7 +247,8 @@ export class LanguageTabs extends Component<Props> {
     const from = fromClosed ? closed : now;
     const to = open ? rest : closed;
     if (Math.abs(from - to) < 1) return null;
-    this.space = nav.animate(
+    this.space = play(
+      nav,
       { marginBottom: [`${from}px`, `${to}px`] },
       { ...SPACE, fill: open ? "none" : "forwards" }
     );
@@ -275,6 +296,7 @@ export class LanguageTabs extends Component<Props> {
           <button
             key={key}
             type="button"
+            data-move={`tab-${key}`}
             onClick={() => onPick(key)}
             className={`flex min-h-[50px] shrink-0 cursor-pointer flex-col items-start justify-center rounded-md px-3.5 py-[3px] text-left text-[15px] leading-tight hover:text-name-ink min-[842px]:rounded-l-[25px] min-[842px]:rounded-r-none min-[842px]:pr-2.5 min-[842px]:pl-5 ${
               hasName ? "bg-name-bg" : "bg-soft"

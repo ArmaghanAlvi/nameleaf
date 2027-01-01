@@ -15,6 +15,9 @@ function formatElapsed(seconds: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+/** From here on, the progress panel has a line more. */
+export const LONG_SEARCH_SECONDS = 8;
+
 /** `languageCount` is null until the language list has loaded. */
 export function searchingText(languageCount: number | null): string {
   return languageCount === null
@@ -23,7 +26,8 @@ export function searchingText(languageCount: number | null): string {
 }
 
 /**
- * In place of the results while a search is in flight. Not a live region: with
+ * In place of the results while a search is in flight, or above the last ones
+ * if they are about the same meaning. Not a live region: with
  * the clock in one, a screen reader would read it out every second.
  * ResultsPage announces the search instead.
  */
@@ -31,13 +35,15 @@ export function SearchProgress({
   elapsedSeconds,
   languageCount,
   large,
+  keepsResults,
 }: {
   elapsedSeconds: number;
   languageCount: number | null;
   large: boolean;
+  keepsResults: boolean;
 }) {
   return (
-    <div className={box}>
+    <div data-move="progress" className={box}>
       <div className="flex items-center gap-3">
         <span
           aria-hidden="true"
@@ -48,7 +54,12 @@ export function SearchProgress({
           {formatElapsed(elapsedSeconds)}
         </span>
       </div>
-      {elapsedSeconds >= 8 && (
+      {keepsResults && (
+        <p className="mt-2 text-lg text-mute">
+          Showing your earlier results until then.
+        </p>
+      )}
+      {elapsedSeconds >= LONG_SEARCH_SECONDS && (
         <p className="mt-2 text-lg text-mute">
           Still working. Searches across many languages can take a while.
         </p>
@@ -67,11 +78,15 @@ export function SearchProblem({
   tone: ErrorTone;
 }) {
   return tone === "busy" ? (
-    <p role="status" className={`${box} text-xl`}>
+    <p data-move="problem" role="status" className={`${box} text-xl`}>
       {text}
     </p>
   ) : (
-    <p role="alert" className={`${box} border-l-4 border-l-gold text-xl font-semibold`}>
+    <p
+      data-move="problem"
+      role="alert"
+      className={`${box} border-l-4 border-l-gold text-xl font-semibold`}
+    >
       {text}
     </p>
   );
@@ -79,7 +94,7 @@ export function SearchProblem({
 
 export function EmptyResults({ searched }: { searched: boolean }) {
   return (
-    <div className={box}>
+    <div data-move="empty" className={box}>
       <h2 className="text-2xl font-medium">
         {searched ? "No results found" : "Nothing searched yet"}
       </h2>

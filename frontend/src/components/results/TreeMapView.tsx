@@ -20,12 +20,12 @@ export function TreeMapView({ model, showLanguageList }: ResultsViewProps) {
   );
   const { trunk, plate, width } = drawing;
   const behind = useMemo(
-    () => <path d={trunk} fill="var(--limb2)" />,
+    () => <path data-part="trunk" d={trunk} fill="var(--limb2)" />,
     [trunk]
   );
   const front = useMemo(
     () => (
-      <g>
+      <g data-part="pivot">
         <rect
           x={round(plate.x)}
           y={round(plate.y)}

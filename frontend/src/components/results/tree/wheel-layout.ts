@@ -42,7 +42,7 @@ export interface WheelDrawing extends TreeDrawing {
   slots: number;
   centre: { x: number; y: number; radius: number; text: string };
   growthRings: string[];
-  rim: { d: string; name: boolean }[];
+  rim: NonNullable<TreeDrawing["rim"]>;
 }
 
 interface Sector {
@@ -180,6 +180,8 @@ export function layoutWheel(
     const drop = label.font.size * (0.34 - 0.1 * near);
     labels.push({
       ...label,
+      owner: label.key,
+      facing: flip ? "left" : "right",
       x: start[0] - Math.sin(turn) * drop,
       y: start[1] + Math.cos(turn) * drop,
       rotate: (turn * 180) / Math.PI,
@@ -215,16 +217,19 @@ export function layoutWheel(
       const radius = ring(d);
       const name = isName(r);
       const hasChildren = node.children.length > 0;
+      const part = { key: r.id, owner: r.id };
       limbs.push(
         parent
           ? {
+              ...part,
               d: bend(parent.a, Math.min(radius - 34, parent.end), a, radius),
               width: d === 1 ? 1.8 : 1.3,
             }
-          : { d: bend(from, stem, a, radius), width: 2.4 }
+          : { ...part, d: bend(from, stem, a, radius), width: 2.4 }
       );
       const at = point(a, radius);
       leaves.push({
+        ...part,
         x: at[0],
         y: at[1],
         angle: (a * 180) / Math.PI,
@@ -272,16 +277,18 @@ export function layoutWheel(
     };
     if (tree.root) walk(tree.root, null);
 
-    const alone = (slot: number) => {
+    const alone = (slot: number, key: string) => {
       const a = slotAngle(slot);
-      limbs.push({ d: bend(from, stem, a, ring(0)), width: 1.5 });
+      limbs.push({ key, owner: key, d: bend(from, stem, a, ring(0)), width: 1.5 });
       return a;
     };
     const room = rim - 16 - ring(0);
     for (const { result, slot } of s.names) {
-      const a = alone(slot);
+      const a = alone(slot, result.id);
       const at = point(a, ring(0));
       leaves.push({
+        key: result.id,
+        owner: result.id,
         x: at[0],
         y: at[1],
         angle: (a * 180) / Math.PI,
@@ -302,11 +309,12 @@ export function layoutWheel(
     if (s.more) {
       const font: TextFont = { size: 16, weight: 700, sans: true };
       const text = `+${s.more.count} more`;
+      const key = `${tree.key}-more`;
       put(
-        alone(s.more.slot),
+        alone(s.more.slot, key),
         ring(0),
         {
-          key: `${tree.key}-more`,
+          key,
           text,
           font,
           tone: "ink",
@@ -330,7 +338,10 @@ export function layoutWheel(
     const arc = rim - 16;
     const p0 = point(a0, arc);
     const p1 = point(a1, arc);
+    const languageKey = `${tree.key}-language`;
     rimArcs.push({
+      key: languageKey,
+      owner: languageKey,
       d: `M${round(p0[0])} ${round(p0[1])}A${round(arc)} ${round(arc)} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${round(p1[0])} ${round(p1[1])}`,
       name: tree.allNames.length > 0,
     });
@@ -338,7 +349,9 @@ export function layoutWheel(
     const low = Math.sin(middle) > 0.02;
     const onRim = point(middle, rim + (low ? LANGUAGE_FONT.size * 0.72 : 0));
     labels.push({
-      key: `${tree.key}-language`,
+      key: languageKey,
+      owner: languageKey,
+      facing: low ? "left" : "right",
       x: onRim[0],
       y: onRim[1],
       rotate: (middle * 180) / Math.PI + (low ? 270 : 90),
@@ -360,6 +373,8 @@ export function layoutWheel(
     leaves,
     labels,
     hits,
+    turns: true,
+    pivot: { x: centre, y: centre },
     slots,
     centre: { x: centre, y: centre, radius: centreRadius, text: centreText },
     growthRings: growthRings(rim, point),

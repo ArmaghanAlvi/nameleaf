@@ -18,8 +18,19 @@ export interface LayoutOptions {
 
 export type Tone = "ink" | "name" | "mute";
 
-export interface Label {
+/**
+ * What a part of a drawing is, from one drawing to the next, so it can move to
+ * its new place. Keys are unique among the parts of one kind.
+ */
+export interface Part {
   key: string;
+  /** Key of the word, name or language it belongs to, which has a label. */
+  owner: string;
+  /** A part that comes to face the other way is a new one: it can't turn. */
+  facing?: "left" | "right";
+}
+
+export interface Label extends Part {
   /** Where the text starts, or ends with anchor "end"; y is the baseline. */
   x: number;
   y: number;
@@ -40,7 +51,7 @@ export interface Label {
   width: number;
 }
 
-export interface Leaf {
+export interface Leaf extends Part {
   x: number;
   y: number;
   angle: number;
@@ -48,7 +59,7 @@ export interface Leaf {
   name: boolean;
 }
 
-export interface Limb {
+export interface Limb extends Part {
   d: string;
   width: number;
 }
@@ -78,7 +89,13 @@ export interface TreeDrawing {
   limbs: Limb[];
   leaves: Leaf[];
   labels: Label[];
+  /** Wheel: an arc per language. */
+  rim?: (Part & { d: string; name: boolean })[];
   hits: Hit[];
+  /** Wheel: words turn around the pivot. Map: they slide. */
+  turns: boolean;
+  /** The point that the centre or the plate goes with. */
+  pivot: { x: number; y: number };
 }
 
 export const ROMAN_GAP = 6;

@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  memo,
+  useCallback,
   useEffect,
   useEffectEvent,
   useMemo,
@@ -9,6 +11,8 @@ import {
 } from "react";
 import { CardsView } from "@/components/results/CardsView";
 import { CollapsedView } from "@/components/results/CollapsedView";
+import { finishMovement } from "@/components/results/motion/movement";
+import { useShown } from "@/components/results/motion/useShown";
 import { TreeCompactView } from "@/components/results/TreeCompactView";
 import { TreeMapView } from "@/components/results/TreeMapView";
 import { TreeWheelView } from "@/components/results/TreeWheelView";
@@ -42,6 +46,7 @@ import { SearchBox, type SearchBoxHandle } from "./SearchBox";
 import {
   EmptyResults,
   LARGE_SEARCH_NOTE,
+  LONG_SEARCH_SECONDS,
   SearchProblem,
   SearchProgress,
   searchingText,
@@ -50,15 +55,17 @@ import { SelectorRow, type SearchControls } from "./SelectorRow";
 
 const COLUMN = "mx-auto w-full max-w-[1280px] px-[clamp(20px,3vw,40px)]";
 
+// Memoised, so that choosing another view or a tick of the clock doesn't draw
+// the results again.
 const VIEWS: Record<
   ViewMode,
-  (props: ResultsViewProps) => React.ReactNode
+  React.MemoExoticComponent<(props: ResultsViewProps) => React.ReactNode>
 > = {
-  cards: CardsView,
-  collapsed: CollapsedView,
-  compact: TreeCompactView,
-  map: TreeMapView,
-  wheel: TreeWheelView,
+  cards: memo(CardsView),
+  collapsed: memo(CollapsedView),
+  compact: memo(TreeCompactView),
+  map: memo(TreeMapView),
+  wheel: memo(TreeWheelView),
 };
 
 // Today's production values; used only until GET /search-limits answers.
@@ -70,6 +77,9 @@ const DEFAULT_SEARCH_LIMITS: Pick<
   maxDepth: 3,
   largeThreshold: 4,
 };
+
+/** Another search for the same meaning shows its progress only after this. */
+const PROGRESS_DELAY_MS = 300;
 
 /** What a search was sent with. */
 interface SentSearch {
@@ -86,21 +96,26 @@ interface SentSearch {
 export function ResultsPage() {
   const [inputValue, setInputValue] = useState("");
   const [chosen, setChosen] = useState<SenseOption | null>(null);
-  const [view, setView] = useState<ViewMode>("cards");
-  const [focusLanguage, setFocusLanguage] = useState<string | null>(null);
-  const [controls, setControls] = useState<SearchControls>({
-    category: "all",
-    enabledCodes: [],
-    // Stage 21. Defaults ON: §23.3 measured origin='other' on 12.5% of
-    // resolved rows, so defaulting it off would hide roughly an eighth of
-    // green cards on first load, which reads as missing recall rather than
-    // as a filter.
-    includeOtherOrigins: true,
-    breadth: 0,
-    depth: 0,
-    sort: "cardtype",
-    flavor: "default",
+  // The selectors show, and a search uses, what is chosen. The notes and the
+  // results below follow a moment later, with a transition.
+  const { chosen: choice, shown, follower } = useShown({
+    view: "cards",
+    focusLanguage: null,
+    controls: {
+      category: "all",
+      enabledCodes: [],
+      // Stage 21. Defaults ON: §23.3 measured origin='other' on 12.5% of
+      // resolved rows, so defaulting it off would hide roughly an eighth of
+      // green cards on first load, which reads as missing recall rather than
+      // as a filter.
+      includeOtherOrigins: true,
+      breadth: 0,
+      depth: 0,
+      sort: "cardtype",
+      flavor: "default",
+    },
   });
+  const { view, controls } = choice;
   const { breadth, depth, enabledCodes, includeOtherOrigins } = controls;
 
   const [languages, setLanguages] = useState<LanguageInfo[]>([]);
@@ -114,7 +129,14 @@ export function ResultsPage() {
   const [results, setResults] = useState<NameResult[]>([]);
   const [sent, setSent] = useState<SentSearch | null>(null);
   const [searchNumber, setSearchNumber] = useState(0);
+  // Changes with the meaning only. The view keeps its open items and lists
+  // when the same meaning is searched again.
+  const [meaningNumber, setMeaningNumber] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
+  // While results are loading, the old ones are about the same meaning: a new
+  // meaning clears them at once.
+  const keepsResults = isLoading && results.length > 0;
+  const [progressDue, setProgressDue] = useState(false);
   // "busy" (a 503 with a message: queue full / large search running) is
   // shown as a calm notice, not as an error.
   const [problem, setProblem] = useState<{
@@ -149,7 +171,6 @@ export function ResultsPage() {
 
   // enabledCodes === [] sends languageCodes: [] and gets zero trees back.
   const noLanguagesSelected = languages.length > 0 && enabledCodes.length === 0;
-  const isLarge = breadth * depth >= limits.largeThreshold;
 
   // Ticks the progress panel's elapsed time while a search is in flight.
   useEffect(() => {
@@ -157,41 +178,59 @@ export function ResultsPage() {
     const startedAt = Date.now();
     elapsedMsRef.current = 0;
     const timer = setInterval(() => {
+      const wasLong = elapsedMsRef.current >= LONG_SEARCH_SECONDS * 1000;
       const elapsed = Date.now() - startedAt;
       elapsedMsRef.current = elapsed;
-      setElapsedSeconds(Math.floor(elapsed / 1000));
+      const tick = () => setElapsedSeconds(Math.floor(elapsed / 1000));
+      // The panel grows by a line, and pushes the results under it down.
+      if (keepsResults && !wasLong && elapsed >= LONG_SEARCH_SECONDS * 1000) {
+        follower.moveWith(tick);
+      } else tick();
     }, 1000);
     return () => clearInterval(timer);
-  }, [isLoading, searchNumber]);
+  }, [isLoading, searchNumber, keepsResults, follower]);
+
+  useEffect(() => {
+    if (!keepsResults || progressDue) return;
+    const timer = setTimeout(
+      () => follower.moveWith(() => setProgressDue(true)),
+      PROGRESS_DELAY_MS
+    );
+    return () => clearTimeout(timer);
+  }, [keepsResults, progressDue, searchNumber, follower]);
 
   useEffect(() => {
     fetchSearchLimits()
       .then((answer) => {
         setLimits(answer);
-        setControls((c) => ({
-          ...c,
-          breadth: Math.min(c.breadth, answer.maxWidth),
-          depth: Math.min(c.depth, answer.maxDepth),
+        follower.set(({ controls: c }) => ({
+          controls: {
+            ...c,
+            breadth: Math.min(c.breadth, answer.maxWidth),
+            depth: Math.min(c.depth, answer.maxDepth),
+          },
         }));
       })
       .catch(() => {
         // Backend down at mount: keep the defaults; the backend still
         // enforces its own limits on every search.
       });
-  }, []);
+  }, [follower]);
 
   useEffect(() => {
     fetchLanguages()
       .then((answer) => {
         setLanguages(answer);
-        setControls((c) => ({ ...c, enabledCodes: answer.map((l) => l.code) }));
+        follower.set(({ controls: c }) => ({
+          controls: { ...c, enabledCodes: answer.map((l) => l.code) },
+        }));
       })
       .catch(() => {
         // Backend down at mount: leave empty; runSearch falls back to the
         // legacy en-only path (languageCodes: null) so search still works.
       })
       .finally(() => setLanguagesSettled(true));
-  }, []);
+  }, [follower]);
 
   // A meaning picked on the landing page. takePendingSearch() forgets it, so
   // StrictMode's second run of this effect finds nothing.
@@ -205,7 +244,6 @@ export function ResultsPage() {
   useEffect(() => {
     // Deliberate: the pick lives outside React and can only be taken once, and
     // the page should show that search as running from its first paint.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     startPending();
   }, []);
 
@@ -225,19 +263,50 @@ export function ResultsPage() {
   /** Shows the search as running, and sends it once the languages are known. */
   function startSearch(queryText: string, option: SenseOption) {
     if (noLanguagesSelected) return;
-    setProblem(null);
-    setIsLoading(true);
-    setElapsedSeconds(0);
+    // The same meaning again while its results show, or still show: they stay
+    // until the new ones arrive.
+    const again =
+      results.length > 0 &&
+      languagesSettled &&
+      sent?.option.senseId === option.senseId;
     elapsedMsRef.current = 0;
-    setExpandedIds(new Set());
-    setFocusLanguage(null);
-    setSearchNumber((n) => n + 1);
-    setSent({ queryText, option, settings: null });
-    if (languagesSettled) void runSearch(queryText, option);
+    const begin = () => {
+      setProblem(null);
+      setIsLoading(true);
+      setElapsedSeconds(0);
+      setSearchNumber((n) => n + 1);
+    };
+    if (again) {
+      follower.moveWith(() => {
+        begin();
+        if (!isLoading) setProgressDue(false);
+        // Takes "Press Find names…" away as part of the movement.
+        setSent({
+          queryText,
+          option,
+          settings: { breadth, depth, enabledCodes, includeOtherOrigins },
+        });
+      });
+    } else {
+      // Or results that wait for a fade would show under the new heading.
+      follower.forget();
+      begin();
+      setResults([]);
+      setExpandedIds(new Set());
+      setMeaningNumber((n) => n + 1);
+      follower.set(() => ({ focusLanguage: null }));
+      setSent({ queryText, option, settings: null });
+    }
+    if (languagesSettled) void runSearch(queryText, option, again);
     else waitingRef.current = { queryText, option };
   }
 
-  async function runSearch(queryText: string, option: SenseOption) {
+  /** `again`: the last results of the same meaning are showing. */
+  async function runSearch(
+    queryText: string,
+    option: SenseOption,
+    again = false
+  ) {
     const requestId = ++requestIdRef.current;
     inFlightRef.current?.abort();
     const controller = new AbortController();
@@ -272,18 +341,35 @@ export function ResultsPage() {
 
       if (requestId !== requestIdRef.current) return;
 
-      setResults(response.results);
+      const arrive = () => {
+        // A newer search may have started while the old results faded.
+        if (requestId !== requestIdRef.current) return;
+        setResults(response.results);
+        setIsLoading(false);
+      };
+      if (again) {
+        await (response.results.length > 0
+          ? follower.arrive(arrive)
+          : follower.replace(arrive));
+      } else if (response.results.length > 0) follower.reveal(arrive);
+      else arrive();
     } catch (error) {
       // A superseded request is not a failure -- don't surface it.
       if (controller.signal.aborted) return;
       if (requestId !== requestIdRef.current) return;
 
       console.error(error);
-      setResults([]);
-      // B5: a limit (422), busy (503) or timeout (504) response carries a
-      // message meant for the user; everything else gets plain wording
-      // (trace-E3). No status codes, JSON or stack traces reach the page.
-      setProblem(searchErrorView(error, elapsedMsRef.current));
+      const fail = () => {
+        if (requestId !== requestIdRef.current) return;
+        setResults([]);
+        setIsLoading(false);
+        // B5: a limit (422), busy (503) or timeout (504) response carries a
+        // message meant for the user; everything else gets plain wording
+        // (trace-E3). No status codes, JSON or stack traces reach the page.
+        setProblem(searchErrorView(error, elapsedMsRef.current));
+      };
+      if (again) await follower.replace(fail);
+      else fail();
     } finally {
       if (requestId === requestIdRef.current) setIsLoading(false);
     }
@@ -292,36 +378,52 @@ export function ResultsPage() {
   const model = useMemo(
     () =>
       buildModel({
-        ...controls,
+        ...shown.controls,
         searchedWord: sent?.option.word ?? "",
         results,
         languages,
         generatedNamesEnabled: GENERATED_NAMES_ENABLED,
       }),
-    [controls, sent?.option.word, results, languages]
+    [shown.controls, sent?.option.word, results, languages]
   );
 
   // Breadth, Depth and added languages only take effect in a new search. So
   // do other origins: the backend leaves those names out when it is off.
   const last = sent?.settings;
+  const now = shown.controls;
   const settingsChanged =
     !!last &&
-    (breadth !== last.breadth ||
-      (breadth > 0 && depth !== last.depth) ||
-      enabledCodes.some((code) => !last.enabledCodes.includes(code)) ||
-      (includeOtherOrigins && !last.includeOtherOrigins));
+    (now.breadth !== last.breadth ||
+      (now.breadth > 0 && now.depth !== last.depth) ||
+      now.enabledCodes.some((code) => !last.enabledCodes.includes(code)) ||
+      (now.includeOtherOrigins && !last.includeOtherOrigins));
+  const nothingEnabled = languages.length > 0 && now.enabledCodes.length === 0;
 
   const notes = [
-    noLanguagesSelected && NO_LANGUAGES_NOTE,
+    nothingEnabled && NO_LANGUAGES_NOTE,
     settingsChanged &&
-      !noLanguagesSelected &&
+      !nothingEnabled &&
       "Press Find names to apply your new settings.",
-    isLarge && LARGE_SEARCH_NOTE,
+    now.breadth * now.depth >= limits.largeThreshold && LARGE_SEARCH_NOTE,
   ].filter((note) => note !== false);
 
-  const View = VIEWS[view];
-  const showsResults =
-    !isLoading && !problem && !!sent && model.results.length > 0;
+  const toggleExpanded = useCallback((id: string) => {
+    finishMovement();
+    setExpandedIds((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }, []);
+  const showLanguageList = useCallback(
+    (key: string) =>
+      follower.choose(() => ({ view: "collapsed", focusLanguage: key })),
+    [follower]
+  );
+
+  const View = VIEWS[shown.view];
+  const showsResults = !problem && !!sent && model.results.length > 0;
+  const showsProgress = isLoading && (!keepsResults || progressDue);
   const option = sent?.option;
   const searchedLanguages = !languagesSettled
     ? null
@@ -399,19 +501,22 @@ export function ResultsPage() {
 
           <SelectorRow
             controls={controls}
-            onChange={(change) => setControls((c) => ({ ...c, ...change }))}
+            onChange={(change) =>
+              follower.choose(({ controls: c }) => ({
+                controls: { ...c, ...change },
+              }))
+            }
             languages={orderedLanguages}
             maxBreadth={limits.maxWidth}
             maxDepth={limits.maxDepth}
             view={view}
-            onViewChange={(next) => {
-              setFocusLanguage(null);
-              setView(next);
-            }}
+            onViewChange={(next) =>
+              follower.choose(() => ({ view: next, focusLanguage: null }))
+            }
           />
           <div role="status" className="font-sans text-base text-mute">
             {notes.map((note) => (
-              <p key={note} className="mt-2.5">
+              <p key={note} data-move={`note-${note}`} className="mt-2.5">
                 {note}
               </p>
             ))}
@@ -424,26 +529,40 @@ export function ResultsPage() {
 
         {/* Collapsed gets the full width, because its language tabs touch the
             window's edge; it pads itself. The others stay in the column. */}
-        <div className="relative pt-[26px] pb-10">
+        <div
+          ref={follower.setArea}
+          data-move-area=""
+          // Takes the focus when the focused result and all others are gone.
+          tabIndex={-1}
+          onClickCapture={follower.ignoreClick}
+          className="relative pt-[26px] pb-10 outline-none"
+        >
+          {showsProgress && (
+            <div className={`${COLUMN} ${showsResults ? "mb-[26px]" : ""}`}>
+              <SearchProgress
+                elapsedSeconds={elapsedSeconds}
+                languageCount={searchedLanguages}
+                large={
+                  (last ? last.breadth * last.depth : breadth * depth) >=
+                  limits.largeThreshold
+                }
+                keepsResults={showsResults}
+              />
+            </div>
+          )}
           {showsResults ? (
             <>
-              <div className={view === "collapsed" ? "" : COLUMN}>
+              <div
+                data-results=""
+                className={shown.view === "collapsed" ? "" : COLUMN}
+              >
                 <View
-                  key={searchNumber}
+                  key={meaningNumber}
                   model={model}
                   expandedIds={expandedIds}
-                  toggleExpanded={(id) =>
-                    setExpandedIds((current) => {
-                      const next = new Set(current);
-                      if (!next.delete(id)) next.add(id);
-                      return next;
-                    })
-                  }
-                  focusLanguage={focusLanguage}
-                  showLanguageList={(key) => {
-                    setFocusLanguage(key);
-                    setView("collapsed");
-                  }}
+                  toggleExpanded={toggleExpanded}
+                  focusLanguage={shown.focusLanguage}
+                  showLanguageList={showLanguageList}
                 />
               </div>
               <div className={COLUMN}>
@@ -451,22 +570,15 @@ export function ResultsPage() {
               </div>
             </>
           ) : (
-            <div className={COLUMN}>
-              {isLoading ? (
-                <SearchProgress
-                  elapsedSeconds={elapsedSeconds}
-                  languageCount={searchedLanguages}
-                  large={
-                    (last ? last.breadth * last.depth : breadth * depth) >=
-                    limits.largeThreshold
-                  }
-                />
-              ) : problem ? (
-                <SearchProblem {...problem} />
-              ) : (
-                <EmptyResults searched={!!sent} />
-              )}
-            </div>
+            !showsProgress && (
+              <div className={COLUMN}>
+                {problem ? (
+                  <SearchProblem {...problem} />
+                ) : (
+                  <EmptyResults searched={!!sent} />
+                )}
+              </div>
+            )
           )}
         </div>
       </main>
