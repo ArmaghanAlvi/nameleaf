@@ -482,11 +482,15 @@ export function ResultsPage() {
         <div className={`relative z-20 pt-7 ${COLUMN}`}>
           {option ? (
             <div className="flex flex-wrap items-baseline gap-x-6 gap-y-0.5">
-              <h1 className="text-[clamp(44px,4.8vw,64px)] leading-none font-bold tracking-[-0.015em] [overflow-wrap:anywhere]">
-                {option.word}
-              </h1>
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
+                <h1 className="min-w-0 text-[clamp(44px,4.8vw,64px)] leading-none font-bold tracking-[-0.015em] [overflow-wrap:anywhere]">
+                  {option.word}
+                </h1>
+                <p className="text-xl leading-[1.4] text-mute italic">
+                  {option.partOfSpeech}
+                </p>
+              </div>
               <p className="text-xl leading-[1.4]">
-                <em className="text-mute">{option.partOfSpeech}</em>{" "}
                 {option.displayDefinition || option.definition}{" "}
                 <button
                   type="button"
