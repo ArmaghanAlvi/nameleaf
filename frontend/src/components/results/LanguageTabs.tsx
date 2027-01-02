@@ -21,7 +21,8 @@ export interface LanguageTab {
   label: string;
   endonym: string | null;
   dir: "rtl" | undefined;
-  hasName: boolean;
+  /** Marks a language with names; the others are the words' yellow. */
+  isGreen: boolean;
 }
 
 interface Props {
@@ -292,14 +293,14 @@ export class LanguageTabs extends Component<Props> {
         } ${this.place()}`}
         style={{ "--row": before + 1 } as React.CSSProperties}
       >
-        {tabs.map(({ key, label, endonym, dir, hasName }) => (
+        {tabs.map(({ key, label, endonym, dir, isGreen }) => (
           <button
             key={key}
             type="button"
             data-move={`tab-${key}`}
             onClick={() => onPick(key)}
             className={`flex min-h-[50px] shrink-0 cursor-pointer flex-col items-start justify-center rounded-md px-3.5 py-[3px] text-left text-[15px] leading-tight hover:text-name-ink min-[842px]:rounded-l-[25px] min-[842px]:rounded-r-none min-[842px]:pr-2.5 min-[842px]:pl-5 ${
-              hasName ? "bg-name-bg" : "bg-soft"
+              isGreen ? "bg-name-bg" : "bg-word-tab"
             }`}
           >
             <span className="font-semibold">{label}</span>

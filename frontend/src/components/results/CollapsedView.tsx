@@ -64,8 +64,9 @@ interface TabSet {
 
 /**
  * The tabs for the current sort, in the order of the trees: other origins
- * last. Sorted by type they are about the words alone. In the other sorts a
- * language's results are spread over the list, so there are none.
+ * last. Sorted by type they are about the words alone, so none is green, which
+ * means name. In the other sorts a language's results are spread over the list,
+ * so there are none.
  */
 function tabSetOf(model: ResultsModel): TabSet | null {
   const { sort, sections, results } = model;
@@ -87,7 +88,7 @@ function tabSetOf(model: ResultsModel): TabSet | null {
         label,
         endonym: model.endonymOf(key),
         dir: model.dirFor(key),
-        hasName: withNames.has(key),
+        isGreen: sort === "language" && withNames.has(key),
       })),
   };
 }

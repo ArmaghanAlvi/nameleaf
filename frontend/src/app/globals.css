@@ -7,7 +7,7 @@
   color-scheme: light dark;
   --bg: #FAFBF9;            /* page */
   --panel: #FFFFFF;         /* top bar, inputs, cards on white */
-  --soft: #F0F3EE;          /* open row, quiet tabs */
+  --soft: #F0F3EE;          /* open row */
   --ink: #17211C;           /* text */
   --mute: #54615A;          /* secondary text */
   --line: #D8DED8;          /* hairlines */
@@ -23,6 +23,7 @@
   --name-ink: #1D5A3E;      /* name text */
   --name-bg: #E3EFE6;       /* name card, tab with names */
   --word-bg: #F8EDCF;       /* word card */
+  --word-tab: #FAF1D8;      /* tab without the names' green */
   --ghost: #24533D;         /* background leaf */
   --ghost-o: 0.035;         /* its opacity */
   --eg: #747F78;            /* example word, select borders */
@@ -51,6 +52,7 @@
     --name-ink: #A4D5B9;
     --name-bg: #24382D;
     --word-bg: #54471F;
+    --word-tab: #3A3320;
     --ghost: #8FC3A6;
     --ghost-o: 0.045;
     --eg: #8C968F;
@@ -77,6 +79,7 @@
   --color-name-ink: var(--name-ink);
   --color-name-bg: var(--name-bg);
   --color-word-bg: var(--word-bg);
+  --color-word-tab: var(--word-tab);
   --color-ghost: var(--ghost);
   --color-eg: var(--eg);
   --color-brand: var(--brand);
